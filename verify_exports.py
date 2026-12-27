@@ -55,6 +55,11 @@ def equal(got,expected,path):
     if got!=expected: raise ValueError(f"{path}: channel membership differs from generated state")
 
 def verify_local(out,state,config,run_id="",attempt=""):
+    # Pages uploads the entire directory, not just the listed subscription files.
+    # Fail closed on any stray file, directory or symlink (including private data).
+    allowed=set(LIVE_M3U+LIVE_TXT+TEST_M3U+TEST_TXT+("reachable.m3u","tvbox.json","tvbox-legacy.json","status.json","index.html","private-import.html","health.json",".nojekyll"))
+    if any(path.name not in allowed or path.is_symlink() or not path.is_file() for path in out.iterdir()):
+        raise ValueError("Unexpected file in public output; publication blocked")
     authorized={c["id"] for c in config["sources"] if c.get("rights")=="public-authorized"}
     included=[c for c in state["channels"] if c["included"]]
     if any(c["source"] not in authorized or not mytv.safe_url(c["url"],bool(c.get("allow_http"))) for c in included):
