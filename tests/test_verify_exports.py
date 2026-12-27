@@ -34,3 +34,13 @@ class ExportVerification(unittest.TestCase):
     def test_stale_deployment(self):
         self.verify()
         with self.assertRaises(ValueError):v.verify_remote("https://example.github.io/","123","2",lambda b,n,t:(self.out/n).read_bytes())
+
+    def test_reordered_backup_rejected(self):
+        conf=cfg([src("a",kind="direct",name="Same",group="海外",priority=10),
+                  src("b",kind="direct",name="Same",group="海外",priority=20)])
+        state=mytv.update(conf,{},loader(""),good)
+        mytv.write_output(state,conf,self.out)
+        v.verify_local(self.out,state,conf,"123","1")
+        f=self.out/"live.txt";lines=f.read_text().splitlines()
+        f.write_text("\n".join([lines[0],lines[2],lines[1]])+"\n")
+        with self.assertRaisesRegex(ValueError,"preferred line order"): v.verify_local(self.out,state,conf,"123","1")
