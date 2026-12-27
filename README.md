@@ -1,4 +1,4 @@
-# MyTV Cloud v0.1.0
+# MyTV Cloud
 
 面向 iPhone + Fire TV 的云端 IPTV 目录管理工具。**不提供直播视频、不转发视频、不绕过地区或付费限制。**
 
@@ -6,24 +6,46 @@
 
 - 可运行的 Python 3.12 标准库程序，不需要 pip 第三方依赖；
 - 读取公开授权 M3U / TXT / 单频道 URL；保留频道名、EPG ID、台标；
-- 按准确 URL 去重：保留同频道的不同有效线路；
+- 全局按准确 URL 去重；同组频道按规范化 EPG ID（没有 ID 时按规范化完整名称）归并，不模糊合并不同版本；保留不同线路并稳定排序；
 - 通过清单响应检测、分阶段淘汰连续失败条目；403/401/451/429 单独标为可能受限；
 - 上游临时失败时，最多保留72小时最后一次成功读取的来源清单；修改来源时不保留旧版；
 - 每批最多350条、8个线程，按上次检查时间轮换；
 - 输出 M3U、M3U8、TXT、仅清单响应正常 M3U、状态 JSON，及移动端查看页；
-- 已包含 GitHub Actions 每6小时计划任务与静态部署配置；尚未部署、未连接 GitHub；
+- 已部署 GitHub Pages，GitHub Actions 每6小时自动更新；发布前验证各订阅，发布后核对公网文件哈希与本次运行 ID；
 - 公开观看入口与订阅清单分离，官网入口不会伪装成 IPTV 直链。
 
 生产 `config.json` 初始仅收录 RetroStrange TV：频道运营方在 https://live.retrostrange.com/ 提供 HLS 地址及明确嵌入许可。其他第三方列表的授权和播放适用性尚未确认，不直接公开。DTV-8 虽提供 M3U8，但官方限制圭亚那及个人观看，已排除。演示频道均为 example.invalid 虚构地址，不能用来观看。测试通过并不意味真实频道可播放。
 
-## GitHub Pages 部署（iPhone 可用 Safari）
+## 当前使用入口（已部署）
+
+主页：https://john559-1.github.io/mytv-cloud/
+
+| 客户端 | 订阅地址 |
+|---|---|
+| TVBox 新版配置 | https://john559-1.github.io/mytv-cloud/tvbox.json |
+| TVBox 旧版配置 | https://john559-1.github.io/mytv-cloud/tvbox-legacy.json |
+| M3U | https://john559-1.github.io/mytv-cloud/live.m3u |
+| TXT | https://john559-1.github.io/mytv-cloud/live.txt |
+| 简化英文 TXT | https://john559-1.github.io/mytv-cloud/compat.txt |
+| 公网完整性报告 | https://john559-1.github.io/mytv-cloud/health.json |
+
+当前阶段已部署并通过 32 项单元测试、16 个公网文件校验（[Actions 运行](https://github.com/John559-1/mytv-cloud/actions/runs/52072902871)）。2026-12-27 02:07（纽约时间）正式频道 1 个、实际备用线路 0 条，另有 22 个官方网页入口和独立兼容性测试样本。此结果不是手机或电视真机播放证明。
+
+## 多线路管理
+
+- 相同频道首选清单响应正常线路；同状态再按公网 IPv4 DNS、失败次数、配置优先级、响应时间与 URL 稳定排序。
+- 主线路检测失败时健康备用线路排在前面；连续两次确定失败则移出正式订阅；恢复后重新收录。可能受限响应不等于已失效。
+- M3U/TXT 的线路顺序与 TVBox 旧版 JSON 的频道内 URL 顺序一致；状态页区分独立频道、主线路、备用线路、测试样本、官方网页入口。
+- 每次刷新才重新排序，客户端需刷新订阅；具体客户端是否自动切换由播放器决定，不保证实时无缝切换。现有真实频道暂未获得授权备用线路，故障切换由模拟数据验证。
+
+## GitHub Pages 重新部署说明（iPhone 可用 Safari）
 
 1. 登录 GitHub，创建名为 `mytv-cloud` 的 **公共** 仓库，默认分支设为 `main`。免费 Pages + 标准公开仓库 Actions 适用。所有文件、生成清单、历史提交都会公开；请勿存放个人、付费或带凭据链接。若需要私有订阅，应使用另一套有身份验证的部署模式。
 2. 将本目录内容（包括隐藏目录 `.github/workflows/update.yml`）上传到仓库根目录。可以借助已经连接且有授权的 GitHub 工具上传；Safari 手工编辑时须注意隐藏文件不要漏掉。不要仅上传 ZIP 文件。仓库无需额外依赖。
 3. GitHub 仓库 **Settings → Pages → Build and deployment → Source: GitHub Actions**。
 4. 在 **Actions → MyTV Cloud - refresh and publish → Run workflow** 手动触发一次。如提示 Actions 禁用、环境保护或权限要求，请在仓库中检查。工作流需要 contents:write 来提交状态、pages:write 与 id-token:write 来部署；如仓库分支保护阻止自动提交，需调整策略或让管理员采用专用部署分支。不要放宽其他无关权限。
 5. 查看 Actions 中 deploy 的结果及 Settings → Pages 的正式地址。成功后可通过 Safari 打开，并选择“分享 → 添加到主屏幕”。 
-6. 按软件支持格式复制 `live.m3u` / `live.txt` / `live.m3u8` 到白壳。若白壳要求 TVBox JSON 配置，则这不是同一格式；须先确认客户端后再做适配。
+6. 按软件支持格式复制 `live.m3u` / `live.txt` / `live.m3u8` 或 `tvbox.json` / `tvbox-legacy.json`。客户端兼容性以实际安装版本为准。
 
 计划任务每6小时触发一次（UTC 时间 00:23、06:23、12:23、18:23），不是持续运行的服务器。可能因 GitHub 排队而延迟；公共仓库60天无活动时可能停用计划任务。不存在永久在线承诺。参考：
 - https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
@@ -75,8 +97,9 @@ python3 make_demo.py
 - config.json、sources.example.json：正式配置与示例
 - site/index.html：移动端响应式模板
 - .github/workflows/update.yml：自动检查和发布
-- tests/test_mytv.py：独立的19项模拟数据单元测试
-- data/state.json、public/：当前空生产清单和状态，可由任务重新生成
+- tests/test_mytv.py、tests/test_verify_exports.py：模拟数据、故障恢复与发布完整性测试（本次共32项）
+- verify_exports.py：发布前及发布后订阅一致性与公网文件核验
+- data/state.json、public/：生产清单和状态，可由任务重新生成
 - make_demo.py：演示数据页面生成脚本
 
 ## 独立播放兼容性测试
@@ -84,10 +107,9 @@ python3 make_demo.py
 test.m3u / test.txt 只放开发者公开示例，供 Fire TV 和 iPhone 验证 IPTV 导入与 HLS 解码。来源 HLS.js 官方基本使用示例：https://github.com/video-dev/hls.js/blob/master/demo/basic-usage.html 。此样本不属于直播节目、不计入频道总数；云端清单响应失败时不会输出到测试文件。官方观看网页（央视、港澳台新闻、动漫等）请直接打开官方入口，不会变成 IPTV 直链。
 
 ## 后续待办
-1. GitHub 授权、创建公开仓库、部署及真实 URL 验证；
-2. 审核你原来的直播源并逐个确认使用授权、美国网络及实际播放兼容性；
-3. 确认海信 Fire TV 上的白壳 App 名称、版本及订阅格式；
-4. TVBox JSON 单仓/多仓经安全审查后的适配；
-5. 进一步的 IPv4/IPv6 强制探测、家庭侧实测、节目单合并、带授权的手机配置编辑等。
+1. 继续从频道运营方公开且允许接入的来源寻找至少一个新正式频道，优先美国适用的中文、港澳台、动漫与 IPv4；没有直接接入许可或验证失败的候选不公开。
+2. 寻找同频道真实授权备用线路；继续区分真实频道、备用线路、样本、网页入口。
+3. 海信 Fire TV 真机验证及家用网络兼容性确认；手机导入已由用户确认，电视仍待验证。
+4. 后续可研究 IPv4/IPv6 强制探测、节目单合并、带授权的手机配置编辑等。
 
 当前版本使用 GitHub 静态页面展示，配置编辑通过 GitHub 的身份权限；不会把仓库令牌放入浏览器。暂不提供原生 iOS App 或媒体中继。
