@@ -12,7 +12,10 @@ class ExportVerification(unittest.TestCase):
     def tearDown(self):self.tmp.cleanup()
     def verify(self):return v.verify_local(self.out,self.state,self.config,"123","1")
     def test_valid_exports(self):
-        result=self.verify();self.assertEqual(result["formal_entries"],1);self.assertEqual(result["test_entries"],1);self.assertEqual(len(result["files"]),16)
+        result=self.verify();self.assertEqual(result["formal_entries"],1);self.assertEqual(result["test_entries"],1);self.assertEqual(len(result["files"]),17)
+    def test_private_import_template_integrity(self):
+        with (self.out/"private-import.html").open("a",encoding="utf-8") as page: page.write("synthetic private data")
+        with self.assertRaisesRegex(ValueError,"Private importer"): self.verify()
     def test_corrupt_txt(self):
         (self.out/"live.txt").write_text("not a valid list")
         with self.assertRaises(ValueError):self.verify()
@@ -44,3 +47,4 @@ class ExportVerification(unittest.TestCase):
         f=self.out/"live.txt";lines=f.read_text().splitlines()
         f.write_text("\n".join([lines[0],lines[2],lines[1]])+"\n")
         with self.assertRaisesRegex(ValueError,"preferred line order"): v.verify_local(self.out,state,conf,"123","1")
+
