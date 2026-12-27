@@ -1,12 +1,12 @@
 {
   "route_summary": {
-    "channels": 1,
-    "lines": 1,
+    "channels": 2,
+    "lines": 2,
     "backup_lines": 0,
-    "channels_with_response": 1
+    "channels_with_response": 2
   },
   "tvbox_configs": true,
-  "updated_at": "2026-12-27T19:11:00+00:00",
+  "updated_at": "2026-12-27T20:04:57+00:00",
   "demo": false,
   "schedule_hours": 6,
   "test_streams": [
@@ -14,7 +14,7 @@
       "id": "hlsjs-demo",
       "name": "HLS 播放兼容性测试（非电视直播）",
       "state": "reachable",
-      "latency_ms": 117,
+      "latency_ms": 91,
       "dns_ipv4": true
     }
   ],
@@ -26,17 +26,18 @@
       "tvg_id": "",
       "logo": "",
       "source": "sleutelstad-tv",
-      "state": "failed",
-      "reason": "gaierror",
-      "failure_streak": 4,
-      "checked_at": "2026-12-27T19:11:00+00:00",
-      "included": false,
+      "state": "reachable",
+      "latency_ms": 462,
+      "dns_ipv4": true,
+      "failure_streak": 0,
+      "checked_at": "2026-12-27T20:04:57+00:00",
+      "included": true,
       "original_name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
       "channel_key": "1ff84cdaf033d8d46d310cfb",
-      "line_number": 0,
-      "line_count": 0,
-      "reachable_line_count": 0,
-      "preferred": false
+      "line_number": 1,
+      "line_count": 1,
+      "reachable_line_count": 1,
+      "preferred": true
     },
     {
       "name": "RetroStrange TV · 经典影视（英语）",
@@ -46,10 +47,10 @@
       "logo": "",
       "source": "retrostrange-tv",
       "state": "reachable",
-      "latency_ms": 195,
+      "latency_ms": 141,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-27T19:11:00+00:00",
+      "checked_at": "2026-12-27T20:04:57+00:00",
       "included": true,
       "original_name": "RetroStrange TV · 经典影视（英语）",
       "channel_key": "972de79354df06b70424fd2c",
@@ -64,14 +65,14 @@
       "id": "retrostrange-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2026-12-27T19:11:00+00:00",
+      "last_success": "2026-12-27T20:04:57+00:00",
       "rights_url": "https://live.retrostrange.com/"
     },
     {
       "id": "sleutelstad-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2026-12-27T19:11:00+00:00",
+      "last_success": "2026-12-27T20:04:57+00:00",
       "rights_url": "https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/"
     }
   ],

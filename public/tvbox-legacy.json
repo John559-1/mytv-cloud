@@ -4,6 +4,17 @@
   "flags": [],
   "lives": [
     {
+      "group": "海外",
+      "channels": [
+        {
+          "name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
+          "urls": [
+            "https://tv.sleutelstad.nl/hls/stream.m3u8"
+          ]
+        }
+      ]
+    },
+    {
       "group": "电影电视剧",
       "channels": [
         {
