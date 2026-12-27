@@ -109,6 +109,14 @@ Node 20+，无第三方依赖。模拟 GitHub API 内容、未认证访问、无
 和 M3U/TXT 内容以及本地下载。测试不读取真正的私人仓库、访问媒体或部署 Worker；
 也不模拟 Cloudflare 的真实 CPU 计费、DNS、TLS 或具体设备的播放器。
 
+另有独立 read-only 浏览器工作流：`python3 tests/private_worker_browser_smoke.py`，
+使用预装 Node、Chrome/ChromeDriver 和 Python 标准库。它仅将虚构 GitHub 响应通过
+loopback HTTP 测试适配器送入真实 Worker `handle()`，不访问外网、真实仓库、媒体或
+Cloudflare。检查所有私有接口未鉴权时不泄漏、已鉴权网页（测试注入 Basic 请求头）、
+原始目录与已批准线路分离、手机/大屏布局、浏览器实际点击下载 M3U/TXT/旧 TVBox、
+字节一致性及上游故障关闭/恢复。临时下载文件与浏览器 profile 在结束时删除。
+不测试浏览器原生密码对话框、真实 HTTPS、iPhone Safari、Fire TV、播放器导入或播放。
+
 ### 官方资料（2026-12-27 查阅）
 
 - Workers Free 额度和价格：https://developers.cloudflare.com/workers/platform/pricing/
