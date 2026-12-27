@@ -361,6 +361,7 @@ def write_output(state, config, out, demo=False):
     template=(ROOT/"site/index.html").read_text(encoding="utf-8")
     embedded=json.dumps(summary,ensure_ascii=False).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     (out/"index.html").write_text(template.replace("__MYTV_DATA__",embedded),encoding="utf-8")
+    (out/"private-import.html").write_bytes((ROOT/"site/private-import.html").read_bytes())
     (out/".nojekyll").touch()
 
 def main():
@@ -379,3 +380,4 @@ def main():
     print(f"来源 {len(state['sources'])} | 频道 {len(state['channels'])} | 输出 {args.out}")
 
 if __name__=="__main__": main()
+
