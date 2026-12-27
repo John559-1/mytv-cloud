@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>MyTV Cloud · 私人源管理</title>
+<style>
+:root{--bg:#091623;--panel:#122434;--line:#2a4357;--ink:#f1f7fa;--muted:#aec0ce;--accent:#77edc0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
+main{max-width:920px;margin:auto;padding:24px 16px 44px}a{color:var(--accent)}h1{font-size:30px;margin:16px 0 6px}h2{font-size:20px;margin:0 0 12px}p{margin:0 0 12px}small,.muted{color:var(--muted)}section{border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0;background:var(--panel)}
+button,input,select,textarea{font:inherit}button,select,input[type=search],input[type=file],textarea{border-radius:9px;border:1px solid var(--line);background:#091b29;color:var(--ink);padding:10px;max-width:100%}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.primary{background:var(--accent);border-color:var(--accent);color:#092619;font-weight:650}button:disabled{opacity:.5;cursor:not-allowed}input[type=file]{width:100%}textarea{width:100%;min-height:90px;resize:vertical}label{display:block;margin:9px 0 5px;color:var(--muted)}.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bar>input[type=search]{flex:1;min-width:170px}.bar>select{flex:0 1 auto}.card{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}.card h3{font-size:17px;margin:0 0 5px}.card p{margin-bottom:8px}.card small{display:block}.data{font-variant-numeric:tabular-nums}.warning{color:#ffcf83}.error{color:#ffb0b0}
+[hidden]{display:none!important}details{margin-top:12px}summary{cursor:pointer;color:var(--accent)}#manualCopy{border:1px solid var(--accent);margin-top:12px;padding:12px;border-radius:12px}#manualCopy textarea{min-height:55px}
+</style>
+</head>
+<body><main>
+<a href="./index.html">返回 MyTV Cloud</a>
+<h1>私人源管理</h1>
+<p class="muted">从你有权访问的私人源库导入 CSV，在当前设备整理并复制自己的订阅配置。</p>
+<section>
+<h2>本机导入</h2>
+<p>文件只在本页面内存中解析。不需要 GitHub 密码或令牌，不上传、不保存到浏览器存储、不探测地址，不加入公开直播清单。关闭或刷新页面后需重新导入。</p>
+<label for="sourceFile">选择 CSV 文件</label>
+<input type="file" id="sourceFile" accept=".csv,text/csv,text/plain">
+<details><summary>或粘贴 CSV 文本</summary>
+<label for="sourceText">包含 type、name、url、status、note 五个字段</label>
+<textarea id="sourceText" placeholder="type,name,url,status,note" autocomplete="off" spellcheck="false"></textarea>
+<button type="button" id="importText" class="primary">导入文本</button>
+</details>
+<p class="muted">仅导入你有权使用的资料。不要上传密码、令牌或带账号认证的地址。</p>
+<div class="bar"><button type="button" id="clear" disabled>清空本次导入</button><span class="data" id="result" role="status">尚未导入</span></div>
+</section>
+<section id="library" hidden>
+<h2>私人来源目录</h2>
+<p class="warning">此处展示原始分类和筛选记录，不代表授权、在线状态或真机播放。不会自动打开或播放任何地址。</p>
+<div class="bar"><input id="search" type="search" aria-label="搜索名称、状态与备注" placeholder="搜索名称、状态与备注" autocomplete="off"><select id="type" aria-label="按来源类型筛选"><option value="">所有类型</option></select><select id="status" aria-label="按原始状态筛选"><option value="">所有状态</option></select></div>
+<p id="count" class="data muted" aria-live="polite"></p>
+<div id="rows"></div>
+<div class="bar"><button type="button" id="prev">上一页</button><span id="page"></span><button type="button" id="next">下一页</button></div>
+<div id="manualCopy" hidden><label for="copyText">浏览器不允许直接复制时，请长按复制</label><textarea id="copyText" readonly></textarea><button type="button" id="closeCopy">关闭</button></div>
+</section>
+<p class="muted">这不是自动登录 GitHub 的私有订阅服务。公开 TVBox/M3U/TXT 不含此处数据；如需在其他设备使用，请自行导入同一文件或复制你有权使用的订阅地址。跨设备私有同步需要独立的鉴权服务。</p>
+</main>
+<script id="csv-parser">
+"use strict";
+const MAX_IMPORT=2*1024*1024, MAX_ROWS=10000, MAX_FIELD=16384;
+function parseCsv(input){
+  if(typeof input!=="string" || input.length>MAX_IMPORT)throw new Error("CSV 文件过大（上限 2 MB）");
+  if(input.charCodeAt(0)===0xFEFF)input=input.slice(1);
+  const records=[]; let row=[],field="",quoted=false,closed=false;
+  function pushField(){if(field.length>MAX_FIELD)throw new Error("字段过长");row.push(field);field="";closed=false}
+  function pushRow(){pushField();if(row.some(v=>v.trim())){records.push(row);if(records.length>MAX_ROWS+1)throw new Error("CSV 行数过多（最多 10000 条）")}row=[]}
+  for(let i=0;i<input.length;i++){
+    const ch=input[i];
+    if(quoted){if(ch==='"'){if(input[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=ch}
+    else if(ch===","){pushField()}
+    else if(ch==="\r"||ch==="\n"){if(ch==="\r"&&input[i+1]==="\n")i++;pushRow()}
+    else if(ch==='"'&&!field&&!closed){quoted=true}
+    else if(closed||ch==='"'){throw new Error("CSV 引号格式有误")}
+    else field+=ch;
+    if(field.length>MAX_FIELD)throw new Error("字段过长");
+  }
+  if(quoted)throw new Error("CSV 引号没有闭合");
+  if(row.length||field||closed)pushRow();
+  if(!records.length)throw new Error("CSV 为空");
+  const header=records.shift().map(x=>x.trim().toLowerCase());
+  const keys=["type","name","url","status","note"];
+  if(header.length!==keys.length||new Set(header).size!==keys.length||!keys.every(k=>header.includes(k)))throw new Error("需要 type,name,url,status,note 五列");
+  const seen=new Set(),rows=[];let skipped=0,duplicates=0;
+  for(const cells of records){
+    if(cells.length!==keys.length){skipped++;continue}
+    const v=Object.fromEntries(header.map((k,i)=>[k,cells[i].trim()]));
+    if(!v.name||!v.type||!safeSource(v.url)){skipped++;continue}
+    if(seen.has(v.url)){duplicates++;continue}seen.add(v.url);rows.push(v);
+  }
+  return {rows,skipped,duplicates};
+}
+function safeSource(raw){
+  if(!/^https?:\/\//i.test(raw)||/[\s\x00-\x1f\x7f]/.test(raw)||raw.length>MAX_FIELD)return false;
+  try{const u=new URL(raw);return !!u.hostname&&!u.username&&!u.password&&["https:","http:"].includes(u.protocol)}catch(_){return false}
+}
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), PAGE_SIZE=25;
+let rows=[],page=0,generation=0;
+function message(text,error=false){$("result").textContent=text;$("result").classList.toggle("error",error)}
+function element(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function fillSelect(id,values,label){const s=$(id);s.replaceChildren();const all=element("option",label);all.value="";s.append(all);for(const v of values){const opt=element("option",v||"未填写");opt.value=v||"__empty__";s.append(opt)}}
+function hideCopy(){$("copyText").value="";$("manualCopy").hidden=true}
+function copyAddress(address,version){
+  function fallback(){if(version!==generation)return;$("copyText").value=address;$("manualCopy").hidden=false;$("copyText").focus();$("copyText").select()}
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(address).then(()=>{if(version===generation)message("已复制到本机剪贴板")}).catch(fallback)}else fallback();
+}
+function render(){
+  hideCopy();const q=$("search").value.trim().toLowerCase(),type=$("type").value,status=$("status").value;
+  const match=(chosen,val)=>!chosen||(chosen==="__empty__"?!val:chosen===val);
+  const filtered=rows.filter(v=>match(type,v.type)&&match(status,v.status)&&(!q||[v.name,v.status,v.note,v.type].join(" ").toLowerCase().includes(q)));
+  const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE));page=Math.min(page,pages-1);$("rows").replaceChildren();$("count").textContent=filtered.length+" / "+rows.length+" 条";
+  for(const v of filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE)){
+    const card=element("article",undefined,"card");card.append(element("h3",v.name),element("small",v.type+" · 原始状态："+(v.status||"未填写")));
+    if(v.note)card.append(element("p",v.note,"muted"));const button=element("button","复制来源地址");button.type="button";button.addEventListener("click",()=>copyAddress(v.url,generation));card.append(button);$("rows").append(card);
+  }
+  if(!filtered.length)$("rows").append(element("p","没有符合条件的条目。","muted"));
+  $("page").textContent=(page+1)+" / "+pages;$("prev").disabled=page===0;$("next").disabled=page>=pages-1;
+}
+function clearAll(){generation++;rows=[];page=0;$("sourceFile").value="";$("sourceText").value="";$("search").value="";$("rows").replaceChildren();fillSelect("type",[],"所有类型");fillSelect("status",[],"所有状态");$("count").textContent="";$("page").textContent="";$("library").hidden=true;$("clear").disabled=true;hideCopy();message("尚未导入")}
+function importData(raw){try{const parsed=parseCsv(raw);rows=parsed.rows;page=0;fillSelect("type",[...new Set(rows.map(x=>x.type))],"所有类型");fillSelect("status",[...new Set(rows.map(x=>x.status))],"所有状态");$("search").value="";$("library").hidden=!rows.length;$("clear").disabled=!rows.length;message("已导入 "+rows.length+" 条，跳过 "+parsed.skipped+" 条无效记录，去除 "+parsed.duplicates+" 条重复地址");render()}catch(e){message(e.message,true)}}
+$("sourceFile").addEventListener("change",async()=>{const f=$("sourceFile").files[0];clearAll();if(!f)return;const version=generation;if(f.size>MAX_IMPORT){message("CSV 文件过大（上限 2 MB）",true);return}try{const data=await f.text();if(version===generation)importData(data)}catch(_){if(version===generation)message("无法读取文件",true)}});
+$("importText").addEventListener("click",()=>{const input=$("sourceText").value;clearAll();importData(input)});
+$("clear").addEventListener("click",clearAll);$("closeCopy").addEventListener("click",hideCopy);
+for(const id of ["search","type","status"])$(id).addEventListener(id==="search"?"input":"change",()=>{page=0;render()});
+$("prev").addEventListener("click",()=>{if(page>0)page--;render()});$("next").addEventListener("click",()=>{page++;render()});
+// Avoid retaining the imported list in a back/forward cached document.
+window.addEventListener("pagehide",clearAll);
+</script>
+</body></html>
