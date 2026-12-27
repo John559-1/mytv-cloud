@@ -49,7 +49,7 @@
 - 「官方观看」独立列出运营方网站或官方频道页面；网页入口不会写入 M3U、TXT 或 TVBox 直播清单。2026-12-27 核对民视新闻、澳广视 TDM、新唐人亚太的官方直播入口；不代表美国地区的每一节目均可播放。
 - 支持搜索、分类、收藏与电视大屏方向键导航；收藏和大屏偏好仅保存于本机浏览器，未上传至云端。
 - 浏览器内播放仅在浏览器有原生 HLS 支持且线路为 HTTPS 时提供，用户主动点击才连接原站。无需第三方播放器脚本，不转发媒体；无原生 HLS 支持或播放失败，请复制线路到 IPTV 播放器，继续使用原订阅地址。网页显示播放状态依据该浏览器实际媒体事件，云端清单检测不等于播放成功。
-- 可选离线 UI 测试：若环境已有 Playwright（Python）和 Chromium，运行 `python tests/watch_ui_smoke.py`；也可用 `CHROMIUM_PATH` 指向已有 Chromium 二进制。仅用虚构线路，拦截所有外部请求，不访问真实媒体。它不属于 Python 标准库单元测试，未安装浏览器时不执行。
+- 离线真实浏览器 UI 测试：独立 [watch-ui 工作流](.github/workflows/watch-ui.yml) 在 GitHub Ubuntu 24.04 runner 使用预装 Chrome、ChromeDriver；在已有同版本浏览器和驱动的环境也可运行 `python tests/watch_ui_smoke.py`（仅 Python 标准库，无新依赖；可通过 `CHROMIUM_PATH`、`CHROMEDRIVER_PATH` 指定二进制）。仅使用 loopback 虚构页面，测试 CSP 和域名解析规则阻止真实媒体及站外访问；模拟 HLS 能力与播放错误，验证筛选、备用线路、收藏刷新、官方网页隔离、电视方向键和手机/电视布局。不能替代 HLS 解码或 Fire TV 真机测试。不调整每 6 小时正式源刷新。
 
 ## 私人源管理（本机 CSV 导入）
 
