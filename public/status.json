@@ -1,6 +1,6 @@
 {
   "tvbox_configs": true,
-  "updated_at": "2026-12-27T05:47:07+00:00",
+  "updated_at": "2026-12-27T05:56:01+00:00",
   "demo": false,
   "schedule_hours": 6,
   "test_streams": [
@@ -8,7 +8,7 @@
       "id": "hlsjs-demo",
       "name": "HLS 播放兼容性测试（非电视直播）",
       "state": "reachable",
-      "latency_ms": 103,
+      "latency_ms": 130,
       "dns_ipv4": true
     }
   ],
@@ -21,10 +21,10 @@
       "logo": "",
       "source": "retrostrange-tv",
       "state": "reachable",
-      "latency_ms": 305,
+      "latency_ms": 187,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-27T05:47:07+00:00",
+      "checked_at": "2026-12-27T05:56:01+00:00",
       "included": true
     }
   ],
@@ -33,54 +33,131 @@
       "id": "retrostrange-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2026-12-27T05:47:07+00:00",
+      "last_success": "2026-12-27T05:56:01+00:00",
       "rights_url": "https://live.retrostrange.com/"
     }
   ],
   "official_resources": [
     {
       "name": "央视网 · 官方直播（地区可用性以官网为准）",
-      "url": "https://tv.cctv.com/live/"
+      "url": "https://tv.cctv.com/live/",
+      "category": "央视卫视"
     },
     {
       "name": "CGTN · 官方直播",
-      "url": "https://www.cgtn.com/tv"
+      "url": "https://www.cgtn.com/tv",
+      "category": "央视卫视"
     },
     {
       "name": "NASA+ · 官方科学直播与点播",
-      "url": "https://plus.nasa.gov/"
+      "url": "https://plus.nasa.gov/",
+      "category": "科学纪录"
     },
     {
       "name": "GUNDAM CHANNEL INTL · 官方动漫频道（地区与字幕因作品而异）",
-      "url": "https://www.youtube.com/channel/UCejtUitnpnf8Be-v5NuDSLw"
+      "url": "https://www.youtube.com/channel/UCejtUitnpnf8Be-v5NuDSLw",
+      "category": "动漫"
     },
     {
       "name": "TVBS 新闻 · 台湾官方新闻直播（普通话）",
-      "url": "https://news.tvbs.com.tw/live/news4live/18"
+      "url": "https://news.tvbs.com.tw/live/news4live/18",
+      "category": "港澳台"
     },
     {
       "name": "公视新闻 · 官方 24 小时新闻频道（普通话）",
-      "url": "https://www.youtube.com/channel/UCexpzYDEnfmAvPSfG4xbcjA"
+      "url": "https://www.youtube.com/channel/UCexpzYDEnfmAvPSfG4xbcjA",
+      "category": "港澳台"
     },
     {
       "name": "香港电台 RTHK · 官方电视节目（地区可用性以官网为准）",
-      "url": "https://www.rthk.hk/"
+      "url": "https://www.rthk.hk/",
+      "category": "港澳台"
     },
     {
       "name": "TaiwanPlus · 台湾英语官方国际频道",
-      "url": "https://www.taiwanplus.com/taiwanplustv"
+      "url": "https://www.taiwanplus.com/taiwanplustv",
+      "category": "港澳台"
     },
     {
       "name": "Ani-One 中文官方动画频道 · 部分作品需会员或限地区，字幕以作品为准",
-      "url": "https://www.youtube.com/channel/UC45ONEZZfMDZCnEhgYmVu-A"
+      "url": "https://www.youtube.com/channel/UC45ONEZZfMDZCnEhgYmVu-A",
+      "category": "动漫"
     },
     {
       "name": "GUNDAM 官方放映计划 · 字幕及免费可用性因作品而异",
-      "url": "https://en.gundam-official.com/feature/gwoy/"
+      "url": "https://en.gundam-official.com/feature/gwoy/",
+      "category": "动漫"
     },
     {
       "name": "RetroStrange TV · 频道自有观看入口",
-      "url": "https://live.retrostrange.com/"
+      "url": "https://live.retrostrange.com/",
+      "category": "经典影视"
+    },
+    {
+      "name": "木棉花 · 亚洲中文台",
+      "url": "https://www.youtube.com/channel/UCZjhrVS3D4zYiNlTbNqPTWQ",
+      "category": "动漫",
+      "note": "简体中文频道；剧集、字幕和美国地区可用性以官方页面为准"
+    },
+    {
+      "name": "木棉花 · 台湾官方动画",
+      "url": "https://www.youtube.com/channel/UCgdwtyqBunlRb-i-7PnCssQ",
+      "category": "动漫",
+      "note": "正版日漫，部分繁体中文字幕；地区限制因作品而异"
+    },
+    {
+      "name": "木棉花 · 香港官方动画",
+      "url": "https://www.youtube.com/channel/UCOsFUU8EtJGDd6-AouF_MwQ",
+      "category": "动漫",
+      "note": "正版动画，地区及字幕因作品而异"
+    },
+    {
+      "name": "TMS Entertainment · 国际动漫频道",
+      "url": "https://www.youtube.com/channel/UCzGf0DdUJVrsbcWL3e_tK1Q",
+      "category": "动漫",
+      "note": "部分免费完整集数，以英语字幕 / 配音为主，不保证中文字幕"
+    },
+    {
+      "name": "Tubi · 免费动漫（美国）",
+      "url": "https://tubitv.com/explore/anime",
+      "category": "动漫",
+      "note": "美国官方免费广告支持点播；不保证中文字幕"
+    },
+    {
+      "name": "Pluto TV · 免费动漫直播（美国）",
+      "url": "https://pluto.tv/us/watch/live-tv/category/anime/",
+      "category": "动漫",
+      "note": "官方美国直播入口；语言与字幕以节目为准"
+    },
+    {
+      "name": "TVB 无线新闻 · 香港",
+      "url": "https://news.tvb.com/tc/live/C",
+      "category": "港澳台",
+      "note": "官方新闻直播；地区可用性以官网为准"
+    },
+    {
+      "name": "Now 332 新闻台 · 香港",
+      "url": "https://news.now.com/home/live",
+      "category": "港澳台",
+      "note": "官方新闻直播；登录或地区条件以网站为准"
+    },
+    {
+      "name": "东森新闻 51 · 台湾",
+      "url": "https://news.ebc.net.tw/video",
+      "category": "港澳台",
+      "note": "官方新闻影音及直播；普通话"
+    },
+    {
+      "name": "中央社 · 台湾新闻影音",
+      "url": "https://www.cna.com.tw/video/",
+      "category": "港澳台",
+      "note": "新闻节目及不定时直播，非24小时频道"
+    },
+    {
+      "name": "CNA · 新加坡亚洲新闻",
+      "url": "https://www.channelnewsasia.com/watch",
+      "category": "海外新闻",
+      "note": "官方英语新闻直播；站点有地区选择，以实际播放为准"
     }
   ]
 }
