@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MyTV Cloud: authorized public IPTV manifests, not a video proxy."""
 from __future__ import annotations
-import argparse, concurrent.futures, datetime as dt, ipaddress, json, os, re, socket, time
+import argparse, concurrent.futures, datetime as dt, hashlib, ipaddress, json, os, re, socket, time, unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit, urljoin, parse_qsl
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
@@ -144,6 +144,55 @@ def dedupe(items):
         out.setdefault(item["url"],item)
     return list(out.values())
 
+ROUTE_RANK={"reachable":0,"response_only":1,"unchecked":2,"unconfirmed":3,"restricted":4,"failed":5}
+
+def normalize_name(name):
+    return " ".join(unicodedata.normalize("NFKC",clean(name)).casefold().split())
+
+def channel_identity(row):
+    # A supplied EPG ID is strongest; otherwise use exact normalized name in the same group.
+    # No fuzzy matching: variants with distinct EPG IDs remain separate.
+    tvg=normalize_name(row.get("tvg_id",""))
+    return (row["group"],"id:"+tvg if tvg else "name:"+normalize_name(row["name"]))
+
+def route_rank(row):
+    return (0 if row["included"] else 1,ROUTE_RANK.get(row["state"],9),
+        0 if row.get("dns_ipv4") else 1,row.get("failure_streak",0),
+        row["priority"],row.get("latency_ms",999999),row["url"])
+
+def arrange_routes(rows):
+    """Assign stable identity and rank available URLs for every channel."""
+    channels={}
+    for row in rows:
+        channels.setdefault(channel_identity(row),[]).append(row)
+    grouped=[]
+    for identity,members in channels.items():
+        # Display labels remain stable across health changes.
+        name=min(members,key=lambda r:(r["priority"],r["source"],r["name"],r["url"]))["name"]
+        grouped.append((identity,name,sorted(members,key=route_rank)))
+    grouped.sort(key=lambda g:(GROUPS.index(g[0][0]) if g[0][0] in GROUPS else 99,normalize_name(g[1]),g[0]))
+    # Disambiguate identical labels representing different EPG IDs.
+    used=set();reserved={(i[0],normalize_name(name)) for i,name,_ in grouped}
+    arranged=[]
+    for identity,name,members in grouped:
+        candidate=name; suffix=2
+        while (identity[0],normalize_name(candidate)) in used:
+            candidate=f"{name} ({suffix})"; suffix+=1
+            while (identity[0],normalize_name(candidate)) in reserved:
+                candidate=f"{name} ({suffix})"; suffix+=1
+        used.add((identity[0],normalize_name(candidate)))
+        key=hashlib.sha256(json.dumps(identity,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()[:24]
+        count=sum(r["included"] for r in members)
+        reachable=sum(r["included"] and r["state"]=="reachable" for r in members)
+        n=0
+        for row in members:
+            if row["included"]: n+=1
+            arranged.append({**row,"original_name":row["name"],"name":candidate,
+                "channel_key":key,"line_number":n if row["included"] else 0,
+                "line_count":count,"reachable_line_count":reachable,
+                "preferred":row["included"] and n==1})
+    return arranged
+
 def check(item, timeout):
     if not item.get("probe"): return {"state":"unchecked"}
     start=time.monotonic()
@@ -205,9 +254,7 @@ def update(config, old, loader=fetch, checker=check):
             row["included"]=False
         else: row["included"]=True
         exported.append(row)
-    # Reachable manifests first; restrict/unknown are kept separately labelled, not fake success.
-    rank={"reachable":0,"response_only":1,"unchecked":2,"unconfirmed":3,"restricted":4,"failed":5}
-    exported.sort(key=lambda x:(GROUPS.index(x["group"]) if x["group"] in GROUPS else 99,x["name"],rank.get(x["state"],9),0 if x.get("dns_ipv4") else 1,x.get("latency_ms",999999)))
+    exported=arrange_routes(exported)
     tests=[]
     for sample in config.get("test_streams",[]):
         if sample.get("rights")!="public-authorized" or not sample.get("rights_note") or not safe_url(sample.get("url","")):
@@ -219,10 +266,17 @@ def update(config, old, loader=fetch, checker=check):
 
 def write_compatibility_lists(out, rows, prefix="compat", group="Live", label_prefix="Channel"):
     """ASCII labels, minimal directives, CRLF; no change to normal feeds."""
-    plain=[]; m3u=["#EXTM3U"]
+    plain=[]; m3u=["#EXTM3U"]; labels={}; used=set()
     for i,row in enumerate(rows,1):
-        name=clean(row["name"]).replace(",", " ")
-        name=" ".join(name.encode("ascii","ignore").decode("ascii").split()) or f"{label_prefix} {i}"
+        key=row.get("channel_key",f"line-{i}")
+        if key not in labels:
+            name=clean(row["name"]).replace(",", " ")
+            base=" ".join(name.encode("ascii","ignore").decode("ascii").split()) or f"{label_prefix} {i}"
+            name=base; n=2
+            while name.casefold() in used:
+                name=f"{base} ({n})"; n+=1
+            labels[key]=name; used.add(name.casefold())
+        name=labels[key]
         url=row["url"]
         plain.append(name+","+url)
         m3u.extend([f"#EXTINF:-1,{name}",url])
@@ -277,7 +331,11 @@ def write_output(state, config, out, demo=False):
     (out/"test.txt").write_text("\n".join(test_txt)+"\n",encoding="utf-8")
     write_compatibility_lists(out,[{**sample,"name":f"HLS Test {i}"} for i,sample in enumerate(samples,1) if sample["state"] in ("reachable","response_only")],prefix="compat-test",group="Test",label_prefix="Test")
     write_tvbox_configs(out,config,state)
-    summary={"tvbox_configs":bool(safe_url(config.get("public_base_url",""))),"updated_at":state["updated_at"],"demo":demo,"schedule_hours":config["schedule_hours"],
+    included=[c for c in state["channels"] if c["included"]]
+    route_summary={"channels":len({c.get("channel_key",c["url"]) for c in included}),
+        "lines":len(included),"backup_lines":sum(not c.get("preferred",True) for c in included),
+        "channels_with_response":len({c.get("channel_key",c["url"]) for c in included if c["state"]=="reachable"})}
+    summary={"route_summary":route_summary,"tvbox_configs":bool(safe_url(config.get("public_base_url",""))),"updated_at":state["updated_at"],"demo":demo,"schedule_hours":config["schedule_hours"],
       "test_streams":[{k:v for k,v in x.items() if k!="url"} for x in samples],
       "channels":[{k:v for k,v in c.items() if k not in ("allow_http","probe","priority")} for c in state["channels"]],
       "sources":[{"id":i,"state":v["state"],"count":len(v["channels"]),"last_success":v.get("last_success"),"rights_url":v.get("definition",{}).get("rights_url","") if safe_url(v.get("definition",{}).get("rights_url","")) else ""} for i,v in state["sources"].items()],
