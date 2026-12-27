@@ -217,6 +217,39 @@ def update(config, old, loader=fetch, checker=check):
         tests.append({"id":sample["id"],"name":test_item["name"],"url":test_item["url"],**result})
     return {"updated_at":timestamp,"sources":sources,"checks":checks,"channels":exported,"test_streams":tests}
 
+def write_compatibility_lists(out, rows, prefix="compat", group="Live", label_prefix="Channel"):
+    """ASCII labels, minimal directives, CRLF; no change to normal feeds."""
+    plain=[]; m3u=["#EXTM3U"]
+    for i,row in enumerate(rows,1):
+        name=clean(row["name"]).replace(",", " ")
+        name=" ".join(name.encode("ascii","ignore").decode("ascii").split()) or f"{label_prefix} {i}"
+        url=row["url"]
+        plain.append(name+","+url)
+        m3u.extend([f"#EXTINF:-1,{name}",url])
+    for suffix,lines in ((".txt",plain),("-group.txt",[group+",#genre#"]+plain if plain else []),(".m3u",m3u)):
+        (out/(prefix+suffix)).write_bytes(("\r\n".join(lines)+"\r\n").encode("utf-8"))
+
+def write_tvbox_configs(out,config,state):
+    """TVBox config interface, using authorized live channels only; no plugins."""
+    base=config.get("public_base_url","")
+    if not safe_url(base): return
+    base=base.rstrip("/")+"/"
+    modern={"sites":[],"parses":[],"flags":[],"lives":[
+        {"name":"MyTV Cloud","type":0,"url":urljoin(base,"live.txt")},
+        {"name":"MyTV Cloud M3U","type":0,"url":urljoin(base,"live.m3u")},
+        {"name":"MyTV Cloud Compatible","type":0,"url":urljoin(base,"compat-group.txt")}]}
+    groups=[]
+    for group in GROUPS:
+        by_name={}
+        for channel in state["channels"]:
+            if channel["group"]==group and channel["included"]:
+                by_name.setdefault(channel["name"],[]).append(channel["url"])
+        if by_name:
+            groups.append({"group":group,"channels":[{"name":name,"urls":list(dict.fromkeys(urls))} for name,urls in by_name.items()]})
+    legacy={"sites":[],"parses":[],"flags":[],"lives":groups}
+    for path,obj in (("tvbox.json",modern),("tvbox-legacy.json",legacy)):
+        (out/path).write_text(json.dumps(obj,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+
 def write_output(state, config, out, demo=False):
     out.mkdir(parents=True,exist_ok=True)
     epg=config.get("epg_url","")
@@ -231,6 +264,7 @@ def write_output(state, config, out, demo=False):
             if c["state"]=="reachable": confirmed.extend([ext,c["url"]])
     for name,lines in (("live.m3u",m3u),("live.m3u8",m3u),("live.txt",txt),("reachable.m3u",confirmed)):
         (out/name).write_text("\n".join(lines)+"\n",encoding="utf-8")
+    write_compatibility_lists(out,[c for c in state["channels"] if c["included"]])
     # Keep playback samples separate; these are not live TV channels.
     test_m3u=["#EXTM3U"]; test_txt=[]
     samples=state.get("test_streams",[])
@@ -241,7 +275,9 @@ def write_output(state, config, out, demo=False):
         test_txt.append(name.replace(",","，")+","+sample["url"])
     (out/"test.m3u").write_text("\n".join(test_m3u)+"\n",encoding="utf-8")
     (out/"test.txt").write_text("\n".join(test_txt)+"\n",encoding="utf-8")
-    summary={"updated_at":state["updated_at"],"demo":demo,"schedule_hours":config["schedule_hours"],
+    write_compatibility_lists(out,[{**sample,"name":f"HLS Test {i}"} for i,sample in enumerate(samples,1) if sample["state"] in ("reachable","response_only")],prefix="compat-test",group="Test",label_prefix="Test")
+    write_tvbox_configs(out,config,state)
+    summary={"tvbox_configs":bool(safe_url(config.get("public_base_url",""))),"updated_at":state["updated_at"],"demo":demo,"schedule_hours":config["schedule_hours"],
       "test_streams":[{k:v for k,v in x.items() if k!="url"} for x in samples],
       "channels":[{k:v for k,v in c.items() if k not in ("allow_http","probe","priority")} for c in state["channels"]],
       "sources":[{"id":i,"state":v["state"],"count":len(v["channels"]),"last_success":v.get("last_success"),"rights_url":v.get("definition",{}).get("rights_url","") if safe_url(v.get("definition",{}).get("rights_url","")) else ""} for i,v in state["sources"].items()],
