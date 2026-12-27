@@ -14,7 +14,12 @@
 - 已部署 GitHub Pages，GitHub Actions 每6小时自动更新；发布前验证各订阅，发布后核对公网文件哈希与本次运行 ID；
 - 公开观看入口与订阅清单分离，官网入口不会伪装成 IPTV 直链。
 
-生产 `config.json` 初始仅收录 RetroStrange TV：频道运营方在 https://live.retrostrange.com/ 提供 HLS 地址及明确嵌入许可。其他第三方列表的授权和播放适用性尚未确认，不直接公开。DTV-8 虽提供 M3U8，但官方限制圭亚那及个人观看，已排除。演示频道均为 example.invalid 虚构地址，不能用来观看。测试通过并不意味真实频道可播放。
+生产 `config.json` 正式直链：
+
+- RetroStrange TV：频道运营方在 https://live.retrostrange.com/ 提供 HLS 地址及明确嵌入许可。
+- Sleutelstad TV（荷兰语地方新闻与纪录节目）：[电视台官文](https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/) 确认自有直播站点；[Owncast 目录说明](https://owncast.directory/about) 记载运营方主动同意公开列出，[官方 IPTV 使用指南](https://owncast.online/docs/watching-streams/) 明确公布第三方 IPTV/M3U 播放方式。2026-12-27 核对确切节目名与 HLS 地址在运营方主动加入的目录内，原站公开状态 API 报告直播中，HLS 主清单 HTTP 200；仅将原站地址提供给播放器，不存储或转发节目。每次刷新重新核对目录中的确切名称和地址，未列出或目录异常时暂时移除该频道，不沿用旧缓存。
+
+其他未经确认的来源不直接公开；不导入整个 Owncast 目录，也不探测、持久化或发布其他目录条目。 DTV-8 虽提供 M3U8，但官方限制圭亚那及个人观看，已排除。演示频道均为 example.invalid 虚构地址，不能用来观看。测试通过并不意味真实频道可播放。
 
 ## 当前使用入口（已部署）
 
@@ -69,6 +74,7 @@
 ```
 - 模板地址无效，需要替换为可公开订阅、允许聚合的正式地址。
 - kind 为 m3u、txt、direct；direct 必须另填 name，可填写 group、tvg_id、logo。
+- 对依赖运营方主动加入公开目录证明接入许可的直链，填写 `consent_catalog_url`（HTTPS 官方目录）与 `consent_catalog_name`（目录中准确频道名）；只检查此授权频道的名称和 URL 是否同时匹配，不导入其他目录条目。目录不匹配或不可用时停止发布该来源，后续验证恢复后重新收录。
 - 默认仅 HTTPS，若使用明确授权的 HTTP 来源可设 allow_http 为 true（传输不加密）。
 - priority 数字越低，重复 URL 时越优先保留。
 - probe 为 false 代表不做网络检测（保留待检测标记）。检测不下载完整视频，也不验证 HLS 分段/DRM；不保证画质和家中实际播放。

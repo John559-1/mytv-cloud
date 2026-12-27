@@ -135,6 +135,9 @@ def validate_config(config):
         if src.get("kind") not in ("m3u","txt","direct"): raise ValueError("来源格式无效")
         if not safe_url(src.get("url"),bool(src.get("allow_http"))): raise ValueError("来源地址无效或可能含凭据")
         if src["kind"]=="direct" and not src.get("name"): raise ValueError("直链来源须填写频道名")
+        if "consent_catalog_url" in src or "consent_catalog_name" in src:
+            if src["kind"]!="direct" or not safe_url(src.get("consent_catalog_url","")) or not clean(src.get("consent_catalog_name","")):
+                raise ValueError("动态授权目录仅用于指定已核验的直链频道，须填写 HTTPS 目录及准确频道名")
 
 def dedupe(items):
     # Exact URL only; do not discard distinct backup streams for same name.
@@ -214,6 +217,20 @@ def update(config, old, loader=fetch, checker=check):
         sid=src["id"]; prev=previous_sources.get(sid,{})
         try:
             if src["kind"]=="direct":
+                # Operator opt-in directory is evidence for this approved channel only.
+                # Never persist or probe any other directory entries. Fail closed if consent disappears.
+                if "consent_catalog_url" in src:
+                    catalog_url=src["consent_catalog_url"]
+                    body,_=loader(catalog_url,False,config["timeout_seconds"])
+                    if not body.lstrip("\ufeff \t\r\n").startswith("#EXTM3U"):
+                        raise ValueError("授权目录格式无效")
+                    # Owncast's published IPTV format uses a lone version directive and a comma before tvg-ID.
+                    # Normalize only those catalog quirks for consent matching; real HLS tags remain rejected.
+                    body=re.sub(r"(?m)^#EXT-X-VERSION:[0-9]+[ \t]*\r?$", "", body)
+                    body=re.sub(r'(?m)^#EXTINF:(-?[0-9]+),[ \t]+(?=tvg-ID=")',r'#EXTINF:\1 ',body)
+                    listed=parse_m3u(body,src,catalog_url)
+                    if not any(r["url"]==src["url"] and r["name"]==src["consent_catalog_name"] for r in listed):
+                        raise ValueError("已核验频道不在当前公开授权目录")
                 found=[channel(src["name"],src["url"],{"tvg-id":src.get("tvg_id",""),"tvg-logo":src.get("logo","")},src)]
             else:
                 body,_=loader(src["url"],bool(src.get("allow_http")),config["timeout_seconds"])
@@ -225,7 +242,7 @@ def update(config, old, loader=fetch, checker=check):
             # Do not let one empty/failed list erase a known good catalog.
             retain=prev.get("channels",[]) if age_hours(prev.get("last_success"))<=config["max_stale_hours"] else []
             # No stale reuse if source address/rights settings changed.
-            if prev.get("definition")!=src: retain=[]
+            if prev.get("definition")!=src or "consent_catalog_url" in src: retain=[]
             sources[sid]={"state":"stale" if retain else "failed","channels":retain,"last_success":prev.get("last_success"),"reason":type(e).__name__}
         sources[sid]["definition"]=src
         items.extend(sources[sid]["channels"])
