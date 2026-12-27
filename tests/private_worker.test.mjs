@@ -1,0 +1,154 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {handle,parseCSV} from "../private_worker.mjs";
+
+const base = "https://household.example.invalid";
+const pass = "synthetic-device-password-00000000000000000";
+const token = "synthetic-repo-token-00000000000000000000000";
+const csv = "\uFEFFtype,name,url,status,note\r\nlive,合成频道,https://example.invalid/b.m3u8,new,\"quoted, line\"\r\nlive,合成频道,https://example.invalid/a.m3u8,new,backup\r\nweb,<script>alert(1)</script>,https://example.invalid/web,unknown,<img src=x>\r\nlive,duplicate,https://example.invalid/a.m3u8,new,duplicate\r\n";
+const approved = (url,priority) => ({kind:"direct-live",name:"合成频道",group:"测试",url,priority,authorization_note:"synthetic license fixture"});
+const approvals = [approved("https://example.invalid/b.m3u8",30),approved("https://example.invalid/a.m3u8",10),
+  approved("https://example.invalid/b.m3u8",20),approved("https://example.invalid/absent.m3u8",0)];
+const env = {PRIVATE_CONFIG_JSON:JSON.stringify({base_url:base,repository:"synthetic-owner/synthetic-repo",ref:"main",files:["directory.csv"]}),
+  DEVICE_PASSWORD:pass,GITHUB_TOKEN:token,APPROVED_LIVE_JSON:JSON.stringify(approvals)};
+const auth = "Basic "+btoa("mytv:"+pass);
+const request = (path="/",options={}) => new Request(base+path,{headers:{Authorization:auth},...options});
+const bytes = s => new TextEncoder().encode(s);
+function fixture(data=csv,path="directory.csv",extra={}) {
+  return new Response(JSON.stringify({type:"file",encoding:"base64",path,size:bytes(data).length,
+    content:Buffer.from(data).toString("base64"),...extra}),{status:200});
+}
+function mock(data=csv) {
+  const calls=[];
+  const fetcher=async (url, options)=>{
+    calls.push([url,options]);
+    const u=new URL(url);
+    assert.equal(u.origin,"https://api.github.com");
+    assert.deepEqual([...u.searchParams],[["ref","main"]]);
+    assert.equal(options.headers.Authorization,"Bearer "+token);
+    assert.equal(options.redirect,"error");
+    assert.equal(options.cache,"no-store");
+    assert.equal(options.method,"GET");
+    assert.match(u.pathname,/^\/repos\/synthetic-owner\/synthetic-repo\/contents\/[^/]+\.csv$/);
+    return fixture(data,u.pathname.split("/").at(-1));
+  };
+  return {calls,fetcher};
+}
+test("unauthenticated requests never read GitHub; all routes protected",async()=>{
+  const {fetcher,calls}=mock();
+  for (const path of ["/","/catalog.json","/live.m3u","/live.m3u8","/live.txt","/tvbox.json","/tvbox-legacy.json","/download/live.m3u","/download/live.txt","/download/tvbox-legacy.json"]) {
+    const r=await handle(request(path,{headers:{}}),env,fetcher);
+    assert.equal(r.status,401); assert.match(r.headers.get("WWW-Authenticate"),/^Basic/);
+    assert.equal(r.headers.get("Cache-Control"),"private, no-store, max-age=0");
+    assert.equal(r.headers.get("Access-Control-Allow-Origin"),null);
+  }
+  for (const headers of [{Authorization:"Bearer wrong"},{Authorization:"Basic !!!"},{Authorization:"Basic "+btoa("wrong:"+pass)}]) {
+    assert.equal((await handle(request("/",{headers}),env,fetcher)).status,401);
+  }
+  assert.equal(calls.length,0);
+});
+test("origin, query, unknown routes, methods fail without upstream access",async()=>{
+  const {fetcher,calls}=mock();
+  for (const [r,want] of [[new Request("https://preview.example.invalid/",{headers:{Authorization:auth}}),404],
+    [request("/?token=wrong"),400],[request("/missing"),404],[request("/",{method:"POST"}),405]]) {
+    assert.equal((await handle(r,env,fetcher)).status,want);
+  }
+  assert.equal(calls.length,0);
+});
+test("strict CSV, BOM, CRLF, escape, URL dedup, malformed data",()=>{
+  const rows=parseCSV(bytes(csv));
+  assert.equal(rows.length,3); assert.equal(rows[0].note,"quoted, line");
+  assert.equal(parseCSV(bytes('type,name,url,status,note\n\nweb,"a""b",https://example.invalid,a,"multi\nline"'))[0].name,'a"b');
+  for (const s of ["wrong,header\n","type,name,url,status,note\nweb,a,https://example.invalid,a,\"unclosed",
+    "type,name,url,status,note\nweb,a,https://example.invalid,a,\"bad\"x",
+    "type,name,url,status,note\nweb,a,https://example.invalid,a,n,extra",
+    "type,name,url,status,note\nweb,a,https://example.invalid,a,"+"a".repeat(4097)])
+    assert.throws(()=>parseCSV(bytes(s)));
+  assert.equal(parseCSV(bytes("type,name,url,status,note\nweb,a,https://u:p@example.invalid,a,b\nweb,b,file:///test,a,b")).length,0);
+});
+test("authenticated directory, exact approvals, stable route priority, no external media",async()=>{
+  const {fetcher,calls}=mock();
+  const r=await handle(request("/catalog.json",{headers:{Authorization:"Bearer "+pass}}),env,fetcher);
+  assert.equal(r.status,200); const j=await r.json();
+  assert.equal(j.rows.length,3); assert.equal(j.live_probe,"not_performed");
+  assert.deepEqual(j.channels,[{group:"测试",channels:[{name:"合成频道",urls:["https://example.invalid/a.m3u8","https://example.invalid/b.m3u8"]}]}]);
+  assert.equal(calls.length,1);
+});
+test("M3U TXT newer and legacy TVBox, downloads all match and omit unapproved URLs",async()=>{
+  const {fetcher}=mock(); const get=async p=>{
+    const r=await handle(request(p),env,fetcher); assert.equal(r.status,200); return r;
+  };
+  const m3u=await (await get("/live.m3u")).text(), txt=await (await get("/live.txt")).text();
+  assert.equal(m3u,await (await get("/live.m3u8")).text());
+  assert.equal(m3u,'#EXTM3U\n#EXTINF:-1 group-title="测试",合成频道\nhttps://example.invalid/a.m3u8\n#EXTINF:-1 group-title="测试",合成频道\nhttps://example.invalid/b.m3u8\n');
+  assert.equal(txt,"测试,#genre#\n合成频道,https://example.invalid/a.m3u8\n合成频道,https://example.invalid/b.m3u8\n");
+  const modern=await (await get("/tvbox.json")).json();
+  assert.deepEqual(modern.lives.map(x=>x.url),[base+"/live.txt",base+"/live.m3u"]);
+  const legacy=await (await get("/tvbox-legacy.json")).text();
+  assert.deepEqual(JSON.parse(legacy).lives[0].channels[0].urls,["https://example.invalid/a.m3u8","https://example.invalid/b.m3u8"]);
+  for(const [p,content] of [["/live.m3u",m3u],["/live.txt",txt],["/tvbox-legacy.json",legacy]]) {
+    const d=await get("/download"+p); assert.equal(await d.text(),content);
+    assert.equal(d.headers.get("Content-Disposition"),'attachment; filename="'+p.slice(1)+'"');
+    assert.ok(!content.includes(pass)&&!content.includes(token)&&!content.includes("absent")&&!content.includes("/web"));
+  }
+});
+test("HTML escapes private directory and HEAD has no body",async()=>{
+  const {fetcher}=mock();
+  const r=await handle(request(),env,fetcher), html=await r.text();
+  assert.equal(r.status,200); assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(!html.includes("<script>")&&!html.includes("<img")&&!html.includes('href="https://example.invalid'));
+  assert.match(r.headers.get("Content-Security-Policy"),/default-src 'none'/);
+  assert.equal(r.headers.get("Referrer-Policy"),"no-referrer");
+  const head=await handle(request("/",{method:"HEAD"}),env,fetcher);
+  assert.equal(head.status,200); assert.equal(await head.text(),"");
+});
+test("no approval by catalog status; bad approval fails closed",async()=>{
+  const {fetcher}=mock();
+  const empty=await handle(request("/live.m3u"),{...env,APPROVED_LIVE_JSON:"[]"},fetcher);
+  assert.equal(await empty.text(),"#EXTM3U\n");
+  for (const a of ["invalid",JSON.stringify([{...approvals[0],kind:"web"}]),JSON.stringify([{...approvals[0],authorization_note:""}])]) {
+    const r=await handle(request("/live.m3u"),{...env,APPROVED_LIVE_JSON:a},fetcher);
+    assert.equal(r.status,503); assert.ok(!(await r.text()).includes("example.invalid"));
+  }
+});
+test("read failure, revoked URL and recovery never reuse stale approval",async()=>{
+  let mode="good";
+  const fetcher=async ()=>{
+    if(mode==="fail") return new Response(token+csv,{status:403});
+    if(mode==="removed") return fixture("type,name,url,status,note\nweb,a,https://example.invalid/new,ok,n");
+    return fixture();
+  };
+  assert.equal((await handle(request("/live.m3u"),env,fetcher)).status,200);
+  mode="fail"; const failed=await handle(request("/live.m3u"),env,fetcher);
+  assert.equal(failed.status,503); assert.equal(await failed.text(),"Private catalog unavailable; retry later");
+  mode="removed"; assert.equal(await (await handle(request("/live.m3u"),env,fetcher)).text(),"#EXTM3U\n");
+  mode="good"; assert.match(await (await handle(request("/live.m3u"),env,fetcher)).text(),/a\.m3u8/);
+});
+test("invalid config cannot change host, request paths or credentials",async()=>{
+  const {fetcher,calls}=mock();
+  const c=JSON.parse(env.PRIVATE_CONFIG_JSON);
+  for (const cfg of [{...c,repository:"example.invalid/repos/x"},{...c,files:["../file.csv"]},
+    {...c,base_url:base+"/"},{...c,files:["directory.csv","directory.csv"]},{...c,base_url:"http://household.example.invalid"}]) {
+    assert.equal((await handle(request(),{...env,PRIVATE_CONFIG_JSON:JSON.stringify(cfg)},fetcher)).status,503);
+  }
+  assert.equal((await handle(request(),{...env,GITHUB_TOKEN:pass},fetcher)).status,503);
+  assert.equal(calls.length,0);
+});
+test("upstream metadata, redirect, response size, invalid UTF8 fail closed",async()=>{
+  for (const fetcher of [async()=>new Response("",{status:302,headers:{Location:"https://example.invalid"}}),
+    async()=>fixture(csv,"wrong.csv"),async()=>fixture(csv,"directory.csv",{size:1}),
+    async()=>fixture(csv,"directory.csv",{content:"bad?"}),
+    async()=>fixture(csv,"directory.csv",{content:"/w==",size:1}),
+    async()=>new Response("x".repeat(190*1024)),
+    async()=>{throw new Error(token);}]) {
+    const r=await handle(request(),env,fetcher); assert.equal(r.status,503); assert.equal(await r.text(),"Private catalog unavailable; retry later");
+  }
+});
+test("two catalogs dedup exact URLs; maximum rows guarded",async()=>{
+  const {fetcher,calls}=mock();
+  const c={...JSON.parse(env.PRIVATE_CONFIG_JSON),files:["directory.csv","another.csv"]};
+  const r=await handle(request("/catalog.json"),{...env,PRIVATE_CONFIG_JSON:JSON.stringify(c)},fetcher);
+  assert.equal(r.status,200); assert.equal((await r.json()).rows.length,3); assert.equal(calls.length,2);
+  const overflow="type,name,url,status,note\n"+Array.from({length:601},(_,i)=>"live,a,https://example.invalid/"+i+",ok,n").join("\n");
+  assert.throws(()=>parseCSV(bytes(overflow)));
+});
