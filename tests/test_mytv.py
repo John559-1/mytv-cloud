@@ -62,6 +62,43 @@ class MyTVTest(unittest.TestCase):
     def test_no_authorization(self):
         bad=src();bad["rights"]="unknown"
         with self.assertRaises(ValueError): mytv.update(cfg([bad]),{},loader(""),good)
+    def test_opt_in_catalog_only_approved_exact_match(self):
+        source=src("approved",kind="direct",name="已核验频道",group="海外",consent_catalog_url="https://example.invalid/catalog",consent_catalog_name="Approved TV")
+        conf=cfg([source]); probes=[]; requests=[]
+        def fetch_catalog(url,*args):
+            requests.append(url)
+            return ("#EXTM3U\n#EXTINF:-1,Unreviewed TV\nhttps://example.invalid/unreviewed\n#EXTINF:-1,Approved TV\nhttps://example.invalid/approved\n#EXTINF:-1,Approved TV\nhttps://example.invalid/other", "text/plain")
+        def checker(item,timeout):
+            probes.append(item["url"]);return good()
+        a=mytv.update(conf,{},fetch_catalog,checker)
+        self.assertEqual(requests,[source["consent_catalog_url"]]);self.assertEqual(probes,[source["url"]])
+        self.assertEqual([c["name"] for c in a["channels"]],["已核验频道"])
+        self.assertNotIn("unreviewed",json.dumps(a));self.assertNotIn("/other",json.dumps(a))
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(a,conf,out)
+            for path in ("live.m3u","live.txt","tvbox-legacy.json","status.json","index.html"):
+                self.assertNotIn("unreviewed",(out/path).read_text())
+    def test_opt_in_withdrawal_and_recovery(self):
+        source=src("approved",kind="direct",name="Approved TV",consent_catalog_url="https://example.invalid/catalog",consent_catalog_name="Approved TV")
+        conf=cfg([source]); catalog="#EXTM3U\n#EXTINF:-1,Approved TV\nhttps://example.invalid/approved"
+        a=mytv.update(conf,{},loader(catalog),good);self.assertEqual(len(a["channels"]),1)
+        # An empty listing, an identical address with a different name, and unavailable/invalid directories all suppress publication.
+        for body in ("#EXTM3U", "#EXTM3U\n#EXTINF:-1,Other TV\nhttps://example.invalid/approved", catalog.removeprefix("#EXTM3U\n")):
+            b=mytv.update(conf,a,loader(body),good);self.assertEqual(b["channels"],[]);self.assertEqual(b["sources"]["approved"]["state"],"failed")
+        def no_network(*args): raise TimeoutError()
+        b=mytv.update(conf,a,no_network,good);self.assertEqual(b["channels"],[])
+        c=mytv.update(conf,b,loader(catalog),good);self.assertEqual(len(c["channels"]),1)
+    def test_opt_in_owncast_catalog_format(self):
+        source=src("approved",kind="direct",name="Approved TV",consent_catalog_url="https://example.invalid/catalog",consent_catalog_name="Approved TV")
+        conf=cfg([source]); body='#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:-1, tvg-ID="Approved TV" tvg-tags="streaming,tv",Approved TV\nhttps://example.invalid/approved'
+        a=mytv.update(conf,{},loader(body),good);self.assertEqual(len(a["channels"]),1)
+        master='#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n#EXTINF:-1,Approved TV\nhttps://example.invalid/approved'
+        b=mytv.update(conf,a,loader(master),good);self.assertEqual(b["channels"],[])
+    def test_opt_in_config_validates_required_fields(self):
+        for extra in ({"consent_catalog_url":"https://example.invalid/catalog"},
+                      {"consent_catalog_url":"http://example.invalid/catalog","consent_catalog_name":"Approved"},
+                      {"consent_catalog_url":"https://example.invalid/catalog","consent_catalog_name":""}):
+            with self.assertRaises(ValueError): mytv.validate_config(cfg([src("approved",kind="direct",name="Approved",**extra)]))
     def test_unchecked_no_fake_success(self):
         state=mytv.update(cfg([src(probe=False)]),{},loader(manifest(["测试"])),good)
         self.assertEqual(state["channels"][0]["state"],"unchecked")
