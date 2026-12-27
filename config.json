@@ -170,6 +170,24 @@
       "url": "https://www.youtube.com/channel/UC30KnUIy5oIj325JwiBTqxw",
       "category": "海外新闻",
       "note": "官方节目及定时新闻直播；不是 24 小时 IPTV 频道。"
+    },
+    {
+      "name": "民视新闻 · 台湾",
+      "url": "https://www.ftvnews.com.tw/live/live-channel/",
+      "category": "港澳台",
+      "note": "运营方官方新闻直播页；已核实页面，地区及实际播放以官网为准。"
+    },
+    {
+      "name": "澳广视 TDM · 澳门电视及电台",
+      "url": "https://www.tdm.com.mo/zh-hans/live",
+      "category": "港澳台",
+      "note": "运营方官方直播目录（简体中文）；各频道地区可用性以官网为准。"
+    },
+    {
+      "name": "新唐人亚太电视台 · 台湾",
+      "url": "https://www.ntdtv.com.tw/live",
+      "category": "港澳台",
+      "note": "运营方官方直播与节目表入口；地区及实际播放以官网为准。"
     }
   ],
   "test_streams": [
