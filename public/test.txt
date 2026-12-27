@@ -1,0 +1,1 @@
+HLS 播放兼容性测试（非电视直播）,https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
