@@ -1,0 +1,12 @@
+{
+  "bind": "127.0.0.1",
+  "port": 8765,
+  "base_url": "http://127.0.0.1:8765",
+  "refresh_seconds": 21600,
+  "device_secret_file": "/path/to/mytv-private/device-secret",
+  "approvals_file": "/path/to/mytv-private/approved-live.json",
+  "source": {
+    "mode": "local",
+    "files": ["/path/to/mytv-private/catalog.csv"]
+  }
+}
