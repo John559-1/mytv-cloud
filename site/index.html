@@ -49,9 +49,10 @@ $("total").textContent=channels.filter(c=>c.included).length;
 $("reachable").textContent=channels.filter(c=>c.included&&c.state==="reachable").length;
 $("excluded").textContent=channels.filter(c=>!c.included).length;
 $("sourcesCount").textContent=data.sources.length;
-const feedInfo=[["M3U 订阅","live.m3u","含已收录的候选与备用线路"],["TXT 订阅","live.txt","适合支持 TXT 的白壳"],["仅清单响应正常","reachable.m3u","不包含未检测或受限条目"],["M3U8 订阅","live.m3u8","同 M3U 频道目录"]];
+const feedInfo=[["M3U 订阅","live.m3u","含已收录的候选与备用线路"],["TXT 订阅","live.txt","适合支持 TXT 的白壳"],["仅清单响应正常","reachable.m3u","不包含未检测或受限条目"],["M3U8 订阅","live.m3u8","同 M3U 频道目录"],["白壳兼容 TXT","compat.txt","英文频道名 · 无分类标记"],["白壳兼容分组 TXT","compat-group.txt","英文频道名 · 单一分类"],["简化 M3U","compat.m3u","基础 M3U 字段 · 英文频道名"]];
+if(data.tvbox_configs){feedInfo.unshift(["TVBox 单仓配置","tvbox.json","在 TVBox 配置接口中填写"],["TVBox 旧版配置","tvbox-legacy.json","内嵌分组和频道"])};
 const testSamples=data.test_streams||[];
-if(testSamples.some(x=>["reachable","response_only"].includes(x.state))){feedInfo.push(["播放器测试 M3U","test.m3u","非电视直播 · 测试导入与解码"],["播放器测试 TXT","test.txt","非电视直播 · TXT 白壳测试"])};
+if(testSamples.some(x=>["reachable","response_only"].includes(x.state))){feedInfo.push(["播放器测试 M3U","test.m3u","非电视直播 · 测试导入与解码"],["播放器测试 TXT","test.txt","非电视直播 · TXT 白壳测试"],["简化测试 TXT","compat-test.txt","非电视直播 · 英文短名称"])};
 feedInfo.forEach(([name,path,desc],i)=>{const row=el("div","feed"),details=el("div");details.append(el("div","label",name));const url=hosted?new URL(path,location.href).href:"部署后生成";details.append(el("small",null,desc+" · "+url));row.append(details);const actions=el("div","actions");const cp=btn("复制地址",()=>copy(url),i===0);cp.disabled=!hosted;actions.append(cp);if(hosted){const a=el("a","btn link","打开清单");a.href=path;actions.append(a)}row.append(actions);$("feeds").append(row)});
 function renderGroups(){const c=$("groups");c.replaceChildren();groupOrder.forEach(g=>{const n=g==="全部"?channels.length:channels.filter(x=>x.group===g).length;const b=el("button","chip"+(g===group?" active":""),g+" "+n);b.setAttribute("aria-pressed",String(g===group));b.onclick=()=>{group=g;renderGroups();renderChannels()};c.append(b)})}
 function renderChannels(){const target=$("channels");target.replaceChildren();const keyword=$("search").value.trim().toLowerCase(),f=$("filter").value;

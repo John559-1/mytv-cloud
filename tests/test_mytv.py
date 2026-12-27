@@ -119,6 +119,32 @@ class MyTVTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp);mytv.write_output(state,conf,out)
             self.assertNotIn("sample.m3u8",(out/"test.m3u").read_text())
+    def test_ascii_compatibility_lists(self):
+        conf=cfg([src()]);conf["test_streams"]=[{"id":"sample","name":"样本","url":"https://example.invalid/sample.m3u8","rights":"public-authorized","rights_note":"fixture"}]
+        state=mytv.update(conf,{},loader(manifest(["央视测试"])),good)
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(state,conf,out)
+            plain=(out/"compat.txt").read_bytes()
+            self.assertTrue(plain.isascii())
+            self.assertNotIn(b"#genre#",plain)
+            self.assertTrue(plain.endswith(b"\r\n"))
+            self.assertTrue((out/"compat-group.txt").read_bytes().startswith(b"Live,#genre#\r\n"))
+            self.assertTrue((out/"compat.m3u").read_bytes().startswith(b"#EXTM3U\r\n#EXTINF:-1,"))
+            self.assertNotIn(b"sample.m3u8",plain)
+            self.assertIn(b"sample.m3u8",(out/"compat-test.txt").read_bytes())
+            self.assertIn("央视测试",(out/"live.txt").read_text())
+    def test_tvbox_json_config(self):
+        conf=cfg([src()]);conf["public_base_url"]="https://example.invalid/mytv/"
+        state=mytv.update(conf,{},loader(manifest(["测试直播"])),good)
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(state,conf,out)
+            import json
+            modern=json.loads((out/"tvbox.json").read_text())
+            legacy=json.loads((out/"tvbox-legacy.json").read_text())
+            self.assertEqual(modern["sites"],[])
+            self.assertEqual(modern["lives"][0]["url"],"https://example.invalid/mytv/live.txt")
+            self.assertEqual(legacy["lives"][0]["channels"][0]["name"],"测试直播")
+            self.assertNotIn("spider",modern)
     def test_restricted_not_dead(self):
         state=mytv.update(cfg([src()]),{},loader(manifest(["测试"])),lambda *args:{"state":"restricted"})
         self.assertTrue(state["channels"][0]["included"])
