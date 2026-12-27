@@ -1,2 +1,1 @@
-Sleutelstad TV,https://tv.sleutelstad.nl/hls/stream.m3u8
 RetroStrange TV,https://live.retrostrange.com/hls/stream.m3u8

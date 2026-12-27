@@ -1,38 +1,38 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-27T17:16:17+00:00",
-  "run_id": "52143596332",
+  "generated_at": "2026-12-27T18:16:34+00:00",
+  "run_id": "52151007265",
   "run_attempt": "1",
   "status": "validated_before_publish",
-  "formal_entries": 2,
+  "formal_entries": 1,
   "reachable_entries": 1,
   "test_entries": 1,
   "official_web_entries": 27,
   "note": "Structure and agreement of project files only. Not proof of video playback, local network compatibility or rights.",
   "files": {
     "live.m3u": {
-      "sha256": "b3937e7f98b87169b7478003487879bb075c55d91deed764b9f6347a20c467c6",
-      "bytes": 445
+      "sha256": "5e8679c1eccbae210627e81c56c5b37c40fda64ff2a43aa0858ccfc66b50466e",
+      "bytes": 216
     },
     "live.m3u8": {
-      "sha256": "b3937e7f98b87169b7478003487879bb075c55d91deed764b9f6347a20c467c6",
-      "bytes": 445
+      "sha256": "5e8679c1eccbae210627e81c56c5b37c40fda64ff2a43aa0858ccfc66b50466e",
+      "bytes": 216
     },
     "compat.m3u": {
-      "sha256": "bf32c2dc816c1d3c37e4ffa65417c32409dd5aadb76956d5b6a3e7a7320c7892",
-      "bytes": 154
+      "sha256": "02deb015ccac3812f702bb2cf55b4aa00b9c7538040302b661ee8d2a02425523",
+      "bytes": 84
     },
     "live.txt": {
-      "sha256": "cf62d1f13c2f6da711e3d64664a20578dccc8afeaaec059da833fa37efb8415c",
-      "bytes": 232
+      "sha256": "73331365873d1a253102b0403ba8a878276864e12c4b85bea73feff5b9789407",
+      "bytes": 114
     },
     "compat.txt": {
-      "sha256": "1b9038f34da9970f4d14b2348c2c175fb3ddc51e3e250c1dbfebd32c3cc0b793",
-      "bytes": 121
+      "sha256": "7ffff6ae52e4aaaa1528dce3d9cfa8d958241de97af69aa47a5b00a347c9371d",
+      "bytes": 63
     },
     "compat-group.txt": {
-      "sha256": "78e76087c2d322b27f1839bdc18db02ea0c62b7670528a9ca1a8bd8a0eb13e05",
-      "bytes": 135
+      "sha256": "7d89ae56e0a16b56ba155d2034c2b35ef0050f1e3565aaafb313e609afa818b7",
+      "bytes": 77
     },
     "reachable.m3u": {
       "sha256": "5e8679c1eccbae210627e81c56c5b37c40fda64ff2a43aa0858ccfc66b50466e",
@@ -63,16 +63,16 @@
       "bytes": 452
     },
     "tvbox-legacy.json": {
-      "sha256": "2c3284ebdbb0b5281160e7937f677d1a29d07a6747496653e3af47d1773b6aa6",
-      "bytes": 574
+      "sha256": "5cfa71b6487f3d52de865699c3c4f5d408b09ad5c7a67fe5b1325e2e903bc9e3",
+      "bytes": 318
     },
     "status.json": {
-      "sha256": "8bd877bdfeb629ed4d6a133418da243e983730feaff5cf097b7c210d6e169379",
-      "bytes": 7949
+      "sha256": "170f8e57a64453c2422a38e959fca1594ab9ecc93fbe1dc3d392be058cb34d11",
+      "bytes": 7951
     },
     "index.html": {
-      "sha256": "18582b0885c795fa1757b3485dd4ca2e0d997b0f1cb17aab08626346b5995f07",
-      "bytes": 36321
+      "sha256": "1e76b41d4e18f83354df41911ae4738d168291c4353492ee30c16f7bc6cd346b",
+      "bytes": 36323
     },
     "private-import.html": {
       "sha256": "07587b04f3cbe35c0ea1615f57d5cdb0dfe205dda00186c7808c412b7b90c4eb",
