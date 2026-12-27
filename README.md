@@ -59,6 +59,56 @@
 
 本机测试：`node --test tests/private_import.test.js`（Node 内置测试，无额外依赖；只使用虚构地址）。私人导入静态页也纳入 GitHub Pages 发布完整性验证。
 
+## 私人自动同步服务（独立部署，尚未连接真实私人库）
+
+`private_service.py` 是独立 Python 标准库服务；**不在 Pages 上运行、不使用公开 Actions 自动读私人仓、不修改公开订阅地址**。它用于用户已有的 NAS 或常开设备，默认仅监听 `127.0.0.1:8765`，尚未在任何真实家庭设备部署。无需购买服务或第三方 Python 依赖，但需要有地方运行 Python。无运行设备时继续使用本机 CSV 导入。不要把这一服务直接暴露到互联网；先确认设备、家庭网络与认证方案。
+
+**私人源同步流程**：
+
+- 支持读取指定本地 CSV 文件，或者通过 GitHub 官方 Contents REST API 只读获取指定仓库的 CSV。每次最多四个 CSV、每个 1 MiB；UTF-8 BOM/标准 CSV。默认每 21600 秒刷新；失败在最多 5 分钟后重试。不会访问 CSV 中的 URL，也不会请求影片、清单或执行 TVBox 接口脚本。
+- 每次先在内存构建完整新快照，成功才替换。读取异常时保留最多 72 小时旧目录，同时立即暂停所有私人直播订阅；恢复同步后才重新提供。重启清空内存。原始 CSV 不改写、不上传、不产生新公开文件。
+- 普通来源目录和实际直连直播审批完全分离。只有用户在本机审批文件中明确确认有权使用的 `direct-live` 地址、且本次 CSV 仍有完全相同 URL 的记录才进入私人 M3U、TXT、旧版 TVBox JSON；未批准的直播清单、点播接口、网页、测试样本不会被自动当作频道。线路按同频道的 priority 升序排序、精确 URL 去重；不探测流，不宣称真机播放或自动无缝切换。
+- GitHub 凭据与设备访问密码分离，只存在服务端严格权限的文件中。所有私人读接口均需要 HTTP Basic（用户名 `mytv`）或 Bearer 设备密码。禁止 URL 令牌参数；不含 CORS、媒体代理、外部脚本、请求访问日志、公开缓存。HTTP 仅限 loopback；LAN 监听强制 TLS。即使有账户也必须遵守内容使用许可，不导入有凭据的源 URL。
+- 公共构建对 `public/` 的所有文件做明确允许列表检查；未知文件、子目录及符号链接阻止发布，防止私人资料因误放而进入 Pages。
+
+### 在已有 NAS/常开主机上启用（先仅本机验证）
+
+1. 将通用代码复制到设备。创建**仓库外**的私人目录，权限仅自己可读写；从 `private-service.example.json` 和 `private-approvals.example.json` 复制本地配置并替换路径。默认审批表为空，不会发布任何私人直连。
+2. 在设备私人目录中创建独立随机设备密码文件，可使用 `umask 077; python -c 'import secrets; print(secrets.token_urlsafe(32))' > device-secret`。不要将秘密文件、真实 CSV、审批文件或本机配置提交到任何仓库。配置只存秘密文件路径。
+3. 初次用本地 CSV 模式。需要真正自动同步 GitHub 时，在 GitHub 自己创建仅限特定私人仓库且 Contents: Read 的 fine-grained 访问令牌；设置合理到期时间，不需要 Actions、写入仓库或任何管理权限，保存在另一个权限为 0600 的文件。不要在公开网页、聊天或设备订阅 URL 中填写令牌。用以下配置替换示例中的 source（通用占位符，不是实际仓库）：
+
+```json
+{
+  "mode": "github",
+  "repository": "YOUR-OWNER/YOUR-PRIVATE-REPO",
+  "ref": "main",
+  "files": ["catalog.csv", "candidates.csv"],
+  "token_file": "/path/to/mytv-private/github-read-token"
+}
+```
+
+官方 API 使用说明：https://docs.github.com/en/rest/repos/contents#get-repository-content
+
+4. 默认本机审批文件为 `[]`。如果确认某个单独直播直连允许用于自己的播放器，才在私人审批文件中添加类似下面的记录；示例虚构地址不可播放，勿把 M3U 列表地址、点播仓或网站伪装成单频道。备用线路使用相同 name/group、不同 URL 及更大的 priority。若撤销授权，删除记录或停止服务；下一次同步生效。
+
+```json
+[
+  {
+    "kind": "direct-live",
+    "name": "虚构示例",
+    "group": "测试",
+    "url": "https://example.invalid/stream.m3u8",
+    "priority": 10,
+    "authorization_note": "虚构示例：替换为真实的使用许可依据"
+  }
+]
+```
+
+5. 本机运行 `python private_service.py --config /path/to/mytv-private/config.json`。在该主机浏览器访问 `http://127.0.0.1:8765/` 并以设备密码登录；`/catalog.json`、`/live.m3u`、`/live.m3u8`、`/live.txt`、`/tvbox.json`、`/tvbox-legacy.json` 均需鉴权。不要把新的私人端口转发到公网。现有公开订阅不受影响。
+6. 跨设备要配置可信 HTTPS 与家庭网络（例如已有 NAS 的本地 HTTPS 反向代理，保留配置的 Host、禁用访问日志/缓存，以及只允许家庭设备访问）。反代与服务应同机 loopback；如果直接在 LAN 网卡绑定，需要额外 `"tls":{"certfile":"/private/server.crt","keyfile":"/private/server.key"}` 与匹配的 HTTPS base_url。不能关闭证书校验；证书需要被手机/电视信任。电视播放器必须支持 Basic/Bearer 鉴权，而且新版 TVBox 的每个子清单请求也必须带身份验证；URL-only 客户端可能不支持，不能声称真机可用或为了兼容性取消认证。旧版 TVBox 内嵌直链可以避免对子清单的再次请求，但初次配置依然需要认证。需按真实设备验证。
+
+运行 `python -m unittest discover -s tests -v` 可验证虚构 CSV、模拟 GitHub Contents 响应、鉴权、权限、实际本地 HTTP、缓存失败/恢复、路由去重、四种订阅及公开产物隔离。此测试不会连接真实私人库或媒体，也不代表真实电视可播放。
+
 ## GitHub Pages 重新部署说明（iPhone 可用 Safari）
 
 1. 登录 GitHub，创建名为 `mytv-cloud` 的 **公共** 仓库，默认分支设为 `main`。免费 Pages + 标准公开仓库 Actions 适用。所有文件、生成清单、历史提交都会公开；请勿存放个人、付费或带凭据链接。若需要私有订阅，应使用另一套有身份验证的部署模式。
