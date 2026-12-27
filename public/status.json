@@ -1,0 +1,25 @@
+{
+  "updated_at": "2026-12-27T04:54:01+00:00",
+  "demo": false,
+  "schedule_hours": 6,
+  "channels": [],
+  "sources": [],
+  "official_resources": [
+    {
+      "name": "央视网 · 官方直播（地区可用性以官网为准）",
+      "url": "https://tv.cctv.com/live/"
+    },
+    {
+      "name": "CGTN · 官方直播",
+      "url": "https://www.cgtn.com/tv"
+    },
+    {
+      "name": "NASA+ · 官方科学直播与点播",
+      "url": "https://plus.nasa.gov/"
+    },
+    {
+      "name": "GUNDAM CHANNEL INTL · 官方动漫频道（地区与字幕因作品而异）",
+      "url": "https://www.youtube.com/channel/UCejtUitnpnf8Be-v5NuDSLw"
+    }
+  ]
+}

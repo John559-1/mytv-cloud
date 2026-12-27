@@ -1,0 +1,10 @@
+{
+  "id": "example-official",
+  "kind": "m3u",
+  "url": "https://example.invalid/official-playlist.m3u",
+  "rights": "public-authorized",
+  "rights_note": "填写官方发布地址、授权依据及允许使用的范围；此处为虚构模板",
+  "priority": 10,
+  "allow_http": false,
+  "probe": true
+}
