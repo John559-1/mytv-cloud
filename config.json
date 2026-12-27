@@ -19,6 +19,21 @@
       "priority": 10,
       "probe": true,
       "allow_http": false
+    },
+    {
+      "id": "sleutelstad-tv",
+      "kind": "direct",
+      "name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
+      "group": "海外",
+      "url": "https://tv.sleutelstad.nl/hls/stream.m3u8",
+      "rights": "public-authorized",
+      "rights_note": "频道官网在 https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/ 确认电视播出与自有在线播放站点。运营方主动加入 Owncast 的公开目录；https://owncast.directory/about 说明每个实例必须主动同意公开列出，https://owncast.online/docs/watching-streams/ 明确提供 IPTV/M3U 目录与 HLS 直连播放器方式。2026-12-27 在该公开 IPTV 目录核对频道名称及准确 URL，公开状态 API 显示在线，HLS 主清单 HTTP 200。仅提供原站 URL 给播放器，不复制节目、不转播；每次刷新再次核验运营方目录同意状态。",
+      "rights_url": "https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/",
+      "consent_catalog_url": "https://owncast.directory/api/iptv",
+      "consent_catalog_name": "Sleutelstad TV",
+      "priority": 10,
+      "probe": true,
+      "allow_http": false
     }
   ],
   "epg_url": "",
@@ -143,6 +158,18 @@
       "url": "https://www.channelnewsasia.com/watch",
       "category": "海外新闻",
       "note": "官方英语新闻直播；站点有地区选择，以实际播放为准"
+    },
+    {
+      "name": "优视频道 UChannel TV · 美国华人生活频道",
+      "url": "https://www.uchanneltv.us/live-streaming.html",
+      "category": "海外新闻",
+      "note": "美国中文非营利电视频道的官方直播观看页（官网介绍为全天候播出）；不当作 IPTV 直链。"
+    },
+    {
+      "name": "美国中文电视 SinoVision · 纽约华人新闻",
+      "url": "https://www.youtube.com/channel/UC30KnUIy5oIj325JwiBTqxw",
+      "category": "海外新闻",
+      "note": "官方节目及定时新闻直播；不是 24 小时 IPTV 频道。"
     }
   ],
   "test_streams": [
