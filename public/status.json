@@ -1,12 +1,12 @@
 {
   "route_summary": {
-    "channels": 1,
-    "lines": 1,
+    "channels": 2,
+    "lines": 2,
     "backup_lines": 0,
-    "channels_with_response": 1
+    "channels_with_response": 2
   },
   "tvbox_configs": true,
-  "updated_at": "2026-12-27T07:26:23+00:00",
+  "updated_at": "2026-12-27T08:11:07+00:00",
   "demo": false,
   "schedule_hours": 6,
   "test_streams": [
@@ -14,11 +14,31 @@
       "id": "hlsjs-demo",
       "name": "HLS 播放兼容性测试（非电视直播）",
       "state": "reachable",
-      "latency_ms": 113,
+      "latency_ms": 92,
       "dns_ipv4": true
     }
   ],
   "channels": [
+    {
+      "name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
+      "url": "https://tv.sleutelstad.nl/hls/stream.m3u8",
+      "group": "海外",
+      "tvg_id": "",
+      "logo": "",
+      "source": "sleutelstad-tv",
+      "state": "reachable",
+      "latency_ms": 533,
+      "dns_ipv4": true,
+      "failure_streak": 0,
+      "checked_at": "2026-12-27T08:11:07+00:00",
+      "included": true,
+      "original_name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
+      "channel_key": "1ff84cdaf033d8d46d310cfb",
+      "line_number": 1,
+      "line_count": 1,
+      "reachable_line_count": 1,
+      "preferred": true
+    },
     {
       "name": "RetroStrange TV · 经典影视（英语）",
       "url": "https://live.retrostrange.com/hls/stream.m3u8",
@@ -27,10 +47,10 @@
       "logo": "",
       "source": "retrostrange-tv",
       "state": "reachable",
-      "latency_ms": 153,
+      "latency_ms": 212,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-27T07:26:23+00:00",
+      "checked_at": "2026-12-27T08:11:07+00:00",
       "included": true,
       "original_name": "RetroStrange TV · 经典影视（英语）",
       "channel_key": "972de79354df06b70424fd2c",
@@ -45,8 +65,15 @@
       "id": "retrostrange-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2026-12-27T07:26:23+00:00",
+      "last_success": "2026-12-27T08:11:07+00:00",
       "rights_url": "https://live.retrostrange.com/"
+    },
+    {
+      "id": "sleutelstad-tv",
+      "state": "ok",
+      "count": 1,
+      "last_success": "2026-12-27T08:11:07+00:00",
+      "rights_url": "https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/"
     }
   ],
   "official_resources": [
@@ -170,6 +197,18 @@
       "url": "https://www.channelnewsasia.com/watch",
       "category": "海外新闻",
       "note": "官方英语新闻直播；站点有地区选择，以实际播放为准"
+    },
+    {
+      "name": "优视频道 UChannel TV · 美国华人生活频道",
+      "url": "https://www.uchanneltv.us/live-streaming.html",
+      "category": "海外新闻",
+      "note": "美国中文非营利电视频道的官方直播观看页（官网介绍为全天候播出）；不当作 IPTV 直链。"
+    },
+    {
+      "name": "美国中文电视 SinoVision · 纽约华人新闻",
+      "url": "https://www.youtube.com/channel/UC30KnUIy5oIj325JwiBTqxw",
+      "category": "海外新闻",
+      "note": "官方节目及定时新闻直播；不是 24 小时 IPTV 频道。"
     }
   ]
 }
