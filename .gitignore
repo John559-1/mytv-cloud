@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 .DS_Store
+# Keep real private runtime data outside the repository.
+private-local/
+private-service.local.json
+private-approvals.local.json
