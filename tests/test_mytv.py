@@ -7,7 +7,7 @@ def src(id="official-a",kind="m3u", **extra):
     return dict(id=id,kind=kind,url="https://example.invalid/"+id,rights="public-authorized",rights_note="synthetic fixture only",**extra)
 
 def cfg(sources):
-    c=json.loads((mytv.ROOT/"config.json").read_text()); c["sources"]=sources;return c
+    c=json.loads((mytv.ROOT/"config.json").read_text()); c["sources"]=sources;c["test_streams"]=[];return c
 
 def manifest(names):
     return "#EXTM3U\n"+"\n".join(f'#EXTINF:-1 tvg-id="ch{i}" group-title="海外",{name}\nhttps://example.invalid/ch{i}.m3u8' for i,name in enumerate(names))
@@ -82,6 +82,21 @@ class MyTVTest(unittest.TestCase):
             self.assertIn(r"\u003cscript\u003e",(out/"index.html").read_text())
     def test_no_sources(self):
         state=mytv.update(cfg([]),{},loader(""),good);self.assertEqual(state["channels"],[])
+    def test_compatibility_sample_separate(self):
+        conf=cfg([src()]);conf["test_streams"]=[{"id":"sample","name":"样本","url":"https://example.invalid/sample.m3u8","rights":"public-authorized","rights_note":"fixture"}]
+        state=mytv.update(conf,{},loader(manifest(["测试直播"])),good)
+        self.assertEqual(len(state["channels"]),1)
+        self.assertEqual(state["test_streams"][0]["state"],"reachable")
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(state,conf,out)
+            self.assertIn("sample.m3u8",(out/"test.m3u").read_text())
+            self.assertNotIn("sample.m3u8",(out/"live.m3u").read_text())
+    def test_compatibility_failed_omitted(self):
+        conf=cfg([]);conf["test_streams"]=[{"id":"sample","name":"样本","url":"https://example.invalid/sample.m3u8","rights":"public-authorized","rights_note":"fixture"}]
+        state=mytv.update(conf,{},loader(""),fail)
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(state,conf,out)
+            self.assertNotIn("sample.m3u8",(out/"test.m3u").read_text())
     def test_restricted_not_dead(self):
         state=mytv.update(cfg([src()]),{},loader(manifest(["测试"])),lambda *args:{"state":"restricted"})
         self.assertTrue(state["channels"][0]["included"])

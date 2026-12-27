@@ -6,7 +6,21 @@
   "max_workers": 8,
   "max_failure_streak": 2,
   "max_stale_hours": 72,
-  "sources": [],
+  "sources": [
+    {
+      "id": "retrostrange-tv",
+      "kind": "direct",
+      "name": "RetroStrange TV · 经典影视（英语）",
+      "group": "电影电视剧",
+      "url": "https://live.retrostrange.com/hls/stream.m3u8",
+      "rights": "public-authorized",
+      "rights_note": "频道运营方明确提供 HLS 给公众使用并允许嵌入，节目为自由授权、美国公有领域或特别安排；依据 https://live.retrostrange.com/ 的 Embed Us In Your Stream",
+      "rights_url": "https://live.retrostrange.com/",
+      "priority": 10,
+      "probe": true,
+      "allow_http": false
+    }
+  ],
   "epg_url": "",
   "official_resources": [
     {
@@ -24,6 +38,44 @@
     {
       "name": "GUNDAM CHANNEL INTL · 官方动漫频道（地区与字幕因作品而异）",
       "url": "https://www.youtube.com/channel/UCejtUitnpnf8Be-v5NuDSLw"
+    },
+    {
+      "name": "TVBS 新闻 · 台湾官方新闻直播（普通话）",
+      "url": "https://news.tvbs.com.tw/live/news4live/18"
+    },
+    {
+      "name": "公视新闻 · 官方 24 小时新闻频道（普通话）",
+      "url": "https://www.youtube.com/channel/UCexpzYDEnfmAvPSfG4xbcjA"
+    },
+    {
+      "name": "香港电台 RTHK · 官方电视节目（地区可用性以官网为准）",
+      "url": "https://www.rthk.hk/"
+    },
+    {
+      "name": "TaiwanPlus · 台湾英语官方国际频道",
+      "url": "https://www.taiwanplus.com/taiwanplustv"
+    },
+    {
+      "name": "Ani-One 中文官方动画频道 · 部分作品需会员或限地区，字幕以作品为准",
+      "url": "https://www.youtube.com/channel/UC45ONEZZfMDZCnEhgYmVu-A"
+    },
+    {
+      "name": "GUNDAM 官方放映计划 · 字幕及免费可用性因作品而异",
+      "url": "https://en.gundam-official.com/feature/gwoy/"
+    },
+    {
+      "name": "RetroStrange TV · 频道自有观看入口",
+      "url": "https://live.retrostrange.com/"
+    }
+  ],
+  "test_streams": [
+    {
+      "id": "hlsjs-demo",
+      "name": "HLS 播放兼容性测试（非电视直播）",
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+      "rights": "public-authorized",
+      "rights_note": "HLS.js 开发者公开示例，供播放器兼容性测试；不计入正式电视频道",
+      "rights_url": "https://github.com/video-dev/hls.js/blob/master/demo/basic-usage.html"
     }
   ]
 }

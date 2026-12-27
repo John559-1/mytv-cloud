@@ -208,7 +208,14 @@ def update(config, old, loader=fetch, checker=check):
     # Reachable manifests first; restrict/unknown are kept separately labelled, not fake success.
     rank={"reachable":0,"response_only":1,"unchecked":2,"unconfirmed":3,"restricted":4,"failed":5}
     exported.sort(key=lambda x:(GROUPS.index(x["group"]) if x["group"] in GROUPS else 99,x["name"],rank.get(x["state"],9),0 if x.get("dns_ipv4") else 1,x.get("latency_ms",999999)))
-    return {"updated_at":timestamp,"sources":sources,"checks":checks,"channels":exported}
+    tests=[]
+    for sample in config.get("test_streams",[]):
+        if sample.get("rights")!="public-authorized" or not sample.get("rights_note") or not safe_url(sample.get("url","")):
+            raise ValueError("兼容性样本必须为公开授权的 HTTPS 地址")
+        test_item={"name":clean(sample["name"]),"url":sample["url"],"allow_http":False,"probe":True}
+        result=checker(test_item,config["timeout_seconds"])
+        tests.append({"id":sample["id"],"name":test_item["name"],"url":test_item["url"],**result})
+    return {"updated_at":timestamp,"sources":sources,"checks":checks,"channels":exported,"test_streams":tests}
 
 def write_output(state, config, out, demo=False):
     out.mkdir(parents=True,exist_ok=True)
@@ -224,9 +231,20 @@ def write_output(state, config, out, demo=False):
             if c["state"]=="reachable": confirmed.extend([ext,c["url"]])
     for name,lines in (("live.m3u",m3u),("live.m3u8",m3u),("live.txt",txt),("reachable.m3u",confirmed)):
         (out/name).write_text("\n".join(lines)+"\n",encoding="utf-8")
+    # Keep playback samples separate; these are not live TV channels.
+    test_m3u=["#EXTM3U"]; test_txt=[]
+    samples=state.get("test_streams",[])
+    for sample in samples:
+        if sample["state"] not in ("reachable","response_only"): continue
+        name=clean(sample["name"])
+        test_m3u.extend([f'#EXTINF:-1 group-title="兼容性测试",{name}',sample["url"]])
+        test_txt.append(name.replace(",","，")+","+sample["url"])
+    (out/"test.m3u").write_text("\n".join(test_m3u)+"\n",encoding="utf-8")
+    (out/"test.txt").write_text("\n".join(test_txt)+"\n",encoding="utf-8")
     summary={"updated_at":state["updated_at"],"demo":demo,"schedule_hours":config["schedule_hours"],
+      "test_streams":[{k:v for k,v in x.items() if k!="url"} for x in samples],
       "channels":[{k:v for k,v in c.items() if k not in ("allow_http","probe","priority")} for c in state["channels"]],
-      "sources":[{"id":i,"state":v["state"],"count":len(v["channels"]),"last_success":v.get("last_success")} for i,v in state["sources"].items()],
+      "sources":[{"id":i,"state":v["state"],"count":len(v["channels"]),"last_success":v.get("last_success"),"rights_url":v.get("definition",{}).get("rights_url","") if safe_url(v.get("definition",{}).get("rights_url","")) else ""} for i,v in state["sources"].items()],
       "official_resources":[r for r in config.get("official_resources",[]) if safe_url(r.get("url",""))]}
     (out/"status.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     template=(ROOT/"site/index.html").read_text(encoding="utf-8")

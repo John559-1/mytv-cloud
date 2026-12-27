@@ -14,7 +14,7 @@
 - 已包含 GitHub Actions 每6小时计划任务与静态部署配置；尚未部署、未连接 GitHub；
 - 公开观看入口与订阅清单分离，官网入口不会伪装成 IPTV 直链。
 
-生产 `config.json` 初始没有 IPTV 清单：现有第三方列表的授权和播放适用性尚未确认。演示频道均为 example.invalid 虚构地址，不能用来观看。测试通过并不意味真实频道可播放。
+生产 `config.json` 初始仅收录 RetroStrange TV：频道运营方在 https://live.retrostrange.com/ 提供 HLS 地址及明确嵌入许可。其他第三方列表的授权和播放适用性尚未确认，不直接公开。DTV-8 虽提供 M3U8，但官方限制圭亚那及个人观看，已排除。演示频道均为 example.invalid 虚构地址，不能用来观看。测试通过并不意味真实频道可播放。
 
 ## GitHub Pages 部署（iPhone 可用 Safari）
 
@@ -75,9 +75,13 @@ python3 make_demo.py
 - config.json、sources.example.json：正式配置与示例
 - site/index.html：移动端响应式模板
 - .github/workflows/update.yml：自动检查和发布
-- tests/test_mytv.py：独立的15项模拟数据单元测试
+- tests/test_mytv.py：独立的17项模拟数据单元测试
 - data/state.json、public/：当前空生产清单和状态，可由任务重新生成
 - make_demo.py：演示数据页面生成脚本
+
+## 独立播放兼容性测试
+
+test.m3u / test.txt 只放开发者公开示例，供 Fire TV 和 iPhone 验证 IPTV 导入与 HLS 解码。来源 HLS.js 官方基本使用示例：https://github.com/video-dev/hls.js/blob/master/demo/basic-usage.html 。此样本不属于直播节目、不计入频道总数；云端清单响应失败时不会输出到测试文件。官方观看网页（央视、港澳台新闻、动漫等）请直接打开官方入口，不会变成 IPTV 直链。
 
 ## 后续待办
 1. GitHub 授权、创建公开仓库、部署及真实 URL 验证；
