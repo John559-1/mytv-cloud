@@ -109,6 +109,10 @@
 
 运行 `python -m unittest discover -s tests -v` 可验证虚构 CSV、模拟 GitHub Contents 响应、鉴权、权限、实际本地 HTTP、缓存失败/恢复、路由去重、四种订阅及公开产物隔离。此测试不会连接真实私人库或媒体，也不代表真实电视可播放。
 
+## 无 NAS 的独立私人云端原型
+
+如果没有电脑或 NAS，可评估独立 Cloudflare Workers Free HTTPS 服务：见 [私人云端方案、权限及客户端限制](docs/PRIVATE_CLOUD.md)。代码 `private_worker.mjs` 不部署到现有公开 Pages；只使用虚构源完成本地合成测试，尚未配置真实账号、私人仓库或部署。本机 CSV 导入和 NAS 方案仍保留；现有公开订阅地址不变。
+
 ## GitHub Pages 重新部署说明（iPhone 可用 Safari）
 
 1. 登录 GitHub，创建名为 `mytv-cloud` 的 **公共** 仓库，默认分支设为 `main`。免费 Pages + 标准公开仓库 Actions 适用。所有文件、生成清单、历史提交都会公开；请勿存放个人、付费或带凭据链接。若需要私有订阅，应使用另一套有身份验证的部署模式。
