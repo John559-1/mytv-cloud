@@ -1,0 +1,26 @@
+name: MyTV Cloud - offline watching UI
+on:
+  pull_request:
+    paths:
+      - site/index.html
+      - tests/watch_ui_smoke.py
+      - .github/workflows/watch-ui.yml
+  push:
+    branches: [main]
+    paths:
+      - site/index.html
+      - tests/watch_ui_smoke.py
+      - .github/workflows/watch-ui.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run offline test with preinstalled Chrome and ChromeDriver
+        run: python3 tests/watch_ui_smoke.py
