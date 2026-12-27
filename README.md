@@ -34,7 +34,7 @@
 | 简化英文 TXT | https://john559-1.github.io/mytv-cloud/compat.txt |
 | 公网完整性报告 | https://john559-1.github.io/mytv-cloud/health.json |
 
-当前阶段已部署并通过 32 项单元测试、16 个公网文件校验（[Actions 运行](https://github.com/John559-1/mytv-cloud/actions/runs/52072902871)）。2026-12-27 02:07（纽约时间）正式频道 1 个、实际备用线路 0 条，另有 22 个官方网页入口和独立兼容性测试样本。此结果不是手机或电视真机播放证明。
+2026-12-27 03:12（纽约时间）已部署并通过 36 项单元测试、16 个公网文件一致性校验（[Actions 运行](https://github.com/John559-1/mytv-cloud/actions/runs/52079571880)）。正式频道 2 个、清单响应正常且域名可解析为公网 IPv4 的频道 2 个、实际备用线路 0 条，另有 24 个官方网页入口和独立兼容性测试样本。新增频道 Sleutelstad TV 为荷兰语，不是中文频道。此结果不是手机或电视真机播放证明。
 
 ## 多线路管理
 
@@ -103,7 +103,7 @@ python3 make_demo.py
 - config.json、sources.example.json：正式配置与示例
 - site/index.html：移动端响应式模板
 - .github/workflows/update.yml：自动检查和发布
-- tests/test_mytv.py、tests/test_verify_exports.py：模拟数据、故障恢复与发布完整性测试（本次共32项）
+- tests/test_mytv.py、tests/test_verify_exports.py：模拟数据、故障恢复与发布完整性测试（本次共36项）
 - verify_exports.py：发布前及发布后订阅一致性与公网文件核验
 - data/state.json、public/：生产清单和状态，可由任务重新生成
 - make_demo.py：演示数据页面生成脚本
@@ -113,7 +113,7 @@ python3 make_demo.py
 test.m3u / test.txt 只放开发者公开示例，供 Fire TV 和 iPhone 验证 IPTV 导入与 HLS 解码。来源 HLS.js 官方基本使用示例：https://github.com/video-dev/hls.js/blob/master/demo/basic-usage.html 。此样本不属于直播节目、不计入频道总数；云端清单响应失败时不会输出到测试文件。官方观看网页（央视、港澳台新闻、动漫等）请直接打开官方入口，不会变成 IPTV 直链。
 
 ## 后续待办
-1. 继续从频道运营方公开且允许接入的来源寻找至少一个新正式频道，优先美国适用的中文、港澳台、动漫与 IPv4；没有直接接入许可或验证失败的候选不公开。
+1. 本阶段新增正式直播频道目标已完成；如后续继续扩充，优先从频道运营方公开且允许接入的来源寻找美国适用的中文、港澳台、动漫与 IPv4；无直接接入许可或验证失败的候选不公开。
 2. 寻找同频道真实授权备用线路；继续区分真实频道、备用线路、样本、网页入口。
 3. 海信 Fire TV 真机验证及家用网络兼容性确认；手机导入已由用户确认，电视仍待验证。
 4. 后续可研究 IPv4/IPv6 强制探测、节目单合并、带授权的手机配置编辑等。
