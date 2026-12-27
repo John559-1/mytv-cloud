@@ -16,10 +16,10 @@ a{color:var(--blue);text-decoration:none} button,input,select{font:inherit}butto
 <div id="notice" class="notice" hidden></div>
 <section class="hero"><div><h2>我的电视订阅</h2><p>面向 Fire TV、iPhone 和安卓电视盒子的统一频道目录。</p></div><div class="timestamp" id="updated"></div></section>
 <section class="metrics" aria-label="频道统计">
-<div class="stat"><small>清单可用条目</small><strong id="total">0</strong></div>
-<div class="stat"><small>清单响应正常</small><strong id="reachable">0</strong></div>
-<div class="stat"><small>连续失败已过滤</small><strong id="excluded">0</strong></div>
-<div class="stat"><small>已配置来源</small><strong id="sourcesCount">0</strong></div>
+<div class="stat"><small>已收录频道</small><strong id="total">0</strong></div>
+<div class="stat"><small>有正常响应的频道</small><strong id="reachable">0</strong></div>
+<div class="stat"><small>已过滤线路</small><strong id="excluded">0</strong></div>
+<div class="stat"><small>备用线路</small><strong id="sourcesCount">0</strong></div>
 </section>
 <section class="panel"><h3>订阅地址</h3><p class="sub">选择播放器支持的格式。云端地址部署后固定；检测正常不代表在家里一定能播放。</p><div id="feeds"></div></section>
 <section class="panel"><h3>频道目录</h3><div class="controls"><input id="search" class="search" type="search" placeholder="搜索频道名称 / 来源" aria-label="搜索频道"><select id="filter" class="select" aria-label="按检测状态筛选"><option value="all">所有状态</option><option value="included">已收录</option><option value="reachable">清单响应正常</option><option value="excluded">已过滤</option></select></div><div class="chips" id="groups" role="group" aria-label="频道分类"></div><div id="channels"></div></section>
@@ -45,10 +45,10 @@ const hosted=/^https?:$/.test(location.protocol)&&!data.demo;
 $("mode").textContent=data.demo?"演示数据":hosted?"订阅状态": "本地预览";
 if(data.demo||!hosted||!data.sources.length){$("mode").classList.add("warn");$("notice").hidden=false;$("notice").textContent=data.demo?"此页面使用虚构测试频道，不能用于观看真实直播。正式订阅部署后才会生成可用地址。":!hosted?"当前是本地文件，尚无电视可访问的云端订阅地址。":"已部署页面，但暂无授权源配置；请先添加公开授权清单。"}
 $("updated").textContent="检测时间 · "+fmt(data.updated_at);
-$("total").textContent=channels.filter(c=>c.included).length;
-$("reachable").textContent=channels.filter(c=>c.included&&c.state==="reachable").length;
+$("total").textContent=data.route_summary?.channels ?? channels.filter(c=>c.included).length;
+$("reachable").textContent=data.route_summary?.channels_with_response ?? channels.filter(c=>c.included&&c.state==="reachable").length;
 $("excluded").textContent=channels.filter(c=>!c.included).length;
-$("sourcesCount").textContent=data.sources.length;
+$("sourcesCount").textContent=data.route_summary?.backup_lines ?? 0;
 const feedInfo=[["M3U 订阅","live.m3u","含已收录的候选与备用线路"],["TXT 订阅","live.txt","适合支持 TXT 的白壳"],["仅清单响应正常","reachable.m3u","不包含未检测或受限条目"],["M3U8 订阅","live.m3u8","同 M3U 频道目录"],["白壳兼容 TXT","compat.txt","英文频道名 · 无分类标记"],["白壳兼容分组 TXT","compat-group.txt","英文频道名 · 单一分类"],["简化 M3U","compat.m3u","基础 M3U 字段 · 英文频道名"]];
 if(data.tvbox_configs){feedInfo.unshift(["TVBox 单仓配置","tvbox.json","在 TVBox 配置接口中填写"],["TVBox 旧版配置","tvbox-legacy.json","内嵌分组和频道"])};
 const testSamples=data.test_streams||[];
@@ -59,7 +59,7 @@ function renderChannels(){const target=$("channels");target.replaceChildren();co
 let rows=channels.filter(c=>(group==="全部"||c.group===group)&&(!keyword||(c.name+" "+c.source).toLowerCase().includes(keyword))&&(f==="all"||(f==="included"&&c.included)||(f==="excluded"&&!c.included)||f===c.state));
 if(!rows.length){const blank=el("div","empty");blank.append(el("strong",null,channels.length?"没有符合条件的频道":"等待添加授权来源"),el("div",null,channels.length?"调整搜索或者分类。":"配置清单后，自动检测结果将显示在此处。"));target.append(blank);return}
 const table=el("table","table");const header=el("tr");["频道","分类","来源","状态"].forEach(s=>header.append(el("th",null,s)));const head=el("thead");head.append(header);table.append(head);const body=el("tbody");
-for(const c of rows.slice(0,500)){const tr=el("tr");tr.append(el("td",null,c.name),el("td",null,c.group),el("td",null,c.source));const td=el("td"),v=statuses[c.state]||statuses.unchecked;td.append(el("span","state "+v[1],c.included?v[0]:"已过滤"));tr.append(td);body.append(tr)}table.append(body);target.append(table);if(rows.length>500)target.append(el("p","bottom","仅展示前500条；完整目录在订阅清单中。"))}
+for(const c of rows.slice(0,500)){const tr=el("tr");tr.append(el("td",null,c.name+(c.line_count>1&&c.included?(c.preferred?" · 首选":" · 线路 "+c.line_number):"")),el("td",null,c.group),el("td",null,c.source));const td=el("td"),v=statuses[c.state]||statuses.unchecked;td.append(el("span","state "+v[1],c.included?v[0]:"已过滤"));tr.append(td);body.append(tr)}table.append(body);target.append(table);if(rows.length>500)target.append(el("p","bottom","仅展示前500条；完整目录在订阅清单中。"))}
 renderGroups();renderChannels();$("search").addEventListener("input",renderChannels);$("filter").addEventListener("change",renderChannels);
 for(const s of data.sources){const row=el("div","source-row");const name=el("div");name.append(el("strong",null,s.id),el("small",null,s.count+" 条 · "+fmt(s.last_success)));if(s.rights_url){const a=el("a",null,"查看来源授权说明");a.href=s.rights_url;a.target="_blank";a.rel="noopener noreferrer";name.append(a)};row.append(name,el("span","state "+(s.state==="ok"?"good":s.state==="stale"?"warning":"bad"),({ok:"正常",stale:"保留旧版",failed:"获取失败"})[s.state]||s.state));$("sources").append(row)}
 if(!data.sources.length)$("sources").append(el("div","empty","还没有配置来源。"));

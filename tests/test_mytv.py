@@ -145,6 +145,64 @@ class MyTVTest(unittest.TestCase):
             self.assertEqual(modern["lives"][0]["url"],"https://example.invalid/mytv/live.txt")
             self.assertEqual(legacy["lives"][0]["channels"][0]["name"],"测试直播")
             self.assertNotIn("spider",modern)
+    def test_backup_failover_and_recovery(self):
+        conf=cfg([
+            src("primary",kind="direct",name="示例频道",group="海外",tvg_id="example.tv",priority=10),
+            src("backup",kind="direct",name="示例频道（备用名称）",group="海外",tvg_id="example.tv",priority=20),
+            src("duplicate",kind="direct",name="重复地址",group="海外",tvg_id="example.tv",priority=50)])
+        conf["sources"][2]["url"]=conf["sources"][0]["url"]
+        def probe(failure=False):
+            def checker(item,timeout):
+                if failure and item["source"]=="primary": return {"state":"failed"}
+                return {"state":"reachable","dns_ipv4":True,"latency_ms":100}
+            return checker
+        a=mytv.update(conf,{},loader(""),probe())
+        self.assertEqual([c["source"] for c in a["channels"]],["primary","backup"])
+        self.assertEqual({c["name"] for c in a["channels"]},{"示例频道"})
+        self.assertEqual(len({c["channel_key"] for c in a["channels"]}),1)
+        self.assertEqual([c["line_number"] for c in a["channels"]],[1,2])
+        b=mytv.update(conf,a,loader(""),probe(True))
+        self.assertEqual([c["source"] for c in b["channels"]],["backup","primary"])
+        self.assertTrue(b["channels"][0]["preferred"])
+        c=mytv.update(conf,b,loader(""),probe(True))
+        self.assertFalse(c["channels"][1]["included"])
+        self.assertEqual(c["channels"][0]["line_count"],1)
+        d=mytv.update(conf,c,loader(""),probe())
+        self.assertEqual([x["source"] for x in d["channels"]],["primary","backup"])
+        self.assertTrue(all(x["included"] for x in d["channels"]))
+        self.assertEqual(d["channels"][0]["channel_key"],a["channels"][0]["channel_key"])
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(b,conf,out)
+            txt=(out/"live.txt").read_text()
+            self.assertLess(txt.index("/backup"),txt.index("/primary"))
+            legacy=json.loads((out/"tvbox-legacy.json").read_text())
+            self.assertEqual(legacy["lives"][0]["channels"][0]["urls"],
+                ["https://example.invalid/backup","https://example.invalid/primary"])
+            compat=(out/"compat.txt").read_text().splitlines()
+            self.assertEqual(compat[0].split(",")[0],compat[1].split(",")[0])
+            info=json.loads((out/"status.json").read_text())["route_summary"]
+            self.assertEqual(info,{"channels":1,"lines":2,"backup_lines":1,"channels_with_response":1})
+    def test_identity_and_preference(self):
+        conf=cfg([src("a",kind="direct",name="News",group="海外",tvg_id="news.a",priority=20),
+                  src("b",kind="direct",name="News",group="海外",tvg_id="news.b",priority=20),
+                  src("c",kind="direct",name="NEWS",group="海外",tvg_id="news.a",priority=10),
+                  src("d",kind="direct",name=" another  channel ",group="海外",priority=10),
+                  src("e",kind="direct",name="ANOTHER CHANNEL",group="海外",priority=20)])
+        state=mytv.update(conf,{},loader(""),lambda item,t:{"state":"reachable","dns_ipv4":item["source"]!="c","latency_ms":100})
+        rows={r["source"]:r for r in state["channels"]}
+        self.assertNotEqual(rows["a"]["channel_key"],rows["b"]["channel_key"])
+        self.assertNotEqual(rows["a"]["name"],rows["b"]["name"])
+        self.assertEqual(rows["a"]["channel_key"],rows["c"]["channel_key"])
+        self.assertTrue(rows["a"]["preferred"])  # IPv4 before IPv6-only
+        self.assertEqual(rows["d"]["channel_key"],rows["e"]["channel_key"])
+    def test_every_route_failed(self):
+        conf=cfg([src("a",kind="direct",name="News",group="海外"),src("b",kind="direct",name="News",group="海外")])
+        a=mytv.update(conf,{},loader(""),fail)
+        b=mytv.update(conf,a,loader(""),fail)
+        self.assertTrue(all(not x["included"] and not x["preferred"] and x["line_count"]==0 for x in b["channels"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);mytv.write_output(b,conf,out)
+            self.assertEqual(json.loads((out/"status.json").read_text())["route_summary"]["channels"],0)
     def test_restricted_not_dead(self):
         state=mytv.update(cfg([src()]),{},loader(manifest(["测试"])),lambda *args:{"state":"restricted"})
         self.assertTrue(state["channels"][0]["included"])

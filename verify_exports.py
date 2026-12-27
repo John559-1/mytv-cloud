@@ -23,7 +23,7 @@ def bounded(path):
 def read_json(path):
     return json.loads(bounded(path).decode("utf-8"))
 
-def strict_m3u(text):
+def strict_m3u(text,ordered=False):
     lines=[s.strip() for s in text.splitlines() if s.strip()]
     if not lines or not lines[0].startswith("#EXTM3U"): raise ValueError("Missing M3U header")
     result=[];pending=False
@@ -37,9 +37,9 @@ def strict_m3u(text):
             result.append(line);pending=False
         else: raise ValueError("Unexpected line or invalid channel URL")
     if pending: raise ValueError("Missing channel URL")
-    return Counter(result)
+    return result if ordered else Counter(result)
 
-def strict_txt(text):
+def strict_txt(text,ordered=False):
     urls=[]
     for line in text.splitlines():
         if not line.strip(): continue
@@ -49,7 +49,7 @@ def strict_txt(text):
         if url=="#genre#": continue
         if not mytv.safe_url(url,True): raise ValueError("Invalid TXT channel URL")
         urls.append(url)
-    return Counter(urls)
+    return urls if ordered else Counter(urls)
 
 def equal(got,expected,path):
     if got!=expected: raise ValueError(f"{path}: channel membership differs from generated state")
@@ -70,6 +70,14 @@ def verify_local(out,state,config,run_id="",attempt=""):
         for name in paths:
             equal(parser(bounded(out/name).decode("utf-8")),goal,name)
             names.append(name)
+    # All live formats must preserve preference order. Legacy groups are checked below.
+    ordered=[c["url"] for c in included]
+    for paths,parser in [(LIVE_M3U,strict_m3u),(LIVE_TXT,strict_txt)]:
+        for name in paths:
+            if parser(bounded(out/name).decode("utf-8"),ordered=True)!=ordered:
+                raise ValueError(f"{name}: preferred line order differs")
+    if strict_m3u(bounded(out/"reachable.m3u").decode("utf-8"),ordered=True)!=[c["url"] for c in included if c["state"]=="reachable"]:
+        raise ValueError("Reachable playlist order differs")
     if bounded(out/"live.m3u")!=bounded(out/"live.m3u8"): raise ValueError("M3U variants mismatch")
     base=config.get("public_base_url","").rstrip("/")+"/"
     if not mytv.safe_url(base): raise ValueError("Missing public site base")
@@ -83,6 +91,12 @@ def verify_local(out,state,config,run_id="",attempt=""):
         raise ValueError("Unexpected legacy TVBox config extensions")
     legacy_urls=Counter(u for g in legacy["lives"] for c in g["channels"] for u in c["urls"])
     equal(legacy_urls,expected,"tvbox-legacy.json")
+    expected_groups={}
+    for c in included:
+        expected_groups.setdefault((c["group"],c["name"]),[]).append(c["url"])
+    actual_groups=[((g["group"],c["name"]),c["urls"]) for g in legacy["lives"] for c in g["channels"]]
+    if actual_groups!=list(expected_groups.items()):
+        raise ValueError("Legacy TVBox groups or line order differ")
     status=read_json(out/"status.json")
     if status.get("updated_at")!=state["updated_at"] or not status.get("tvbox_configs"):
         raise ValueError("Generated dashboard status differs")
