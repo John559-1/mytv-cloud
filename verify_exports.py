@@ -104,7 +104,9 @@ def verify_local(out,state,config,run_id="",attempt=""):
     page=bounded(out/"index.html").decode("utf-8")
     embedded=re.search(r'<script id="dataset" type="application/json">(.*?)</script>',page,re.S)
     if not embedded or json.loads(embedded.group(1))!=status: raise ValueError("Dashboard data differs")
-    names+=["tvbox.json","tvbox-legacy.json","status.json","index.html"]
+    if bounded(out/"private-import.html")!=bounded(mytv.ROOT/"site/private-import.html"):
+        raise ValueError("Private importer differs from generic source template")
+    names+=["tvbox.json","tvbox-legacy.json","status.json","index.html","private-import.html"]
     report={"schema":1,"generated_at":state["updated_at"],"run_id":str(run_id),"run_attempt":str(attempt),
             "status":"validated_before_publish","formal_entries":sum(expected.values()),"reachable_entries":sum(reachable.values()),
             "test_entries":sum(samples.values()),"official_web_entries":len(status.get("official_resources",[])),
@@ -117,7 +119,7 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): raise ValueError("Unexpected redirect from project site")
 
 def fetch_own(base,name,run_tag):
-    allowed=set(LIVE_M3U+LIVE_TXT+TEST_M3U+TEST_TXT+("reachable.m3u","tvbox.json","tvbox-legacy.json","status.json","index.html","health.json"))
+    allowed=set(LIVE_M3U+LIVE_TXT+TEST_M3U+TEST_TXT+("reachable.m3u","tvbox.json","tvbox-legacy.json","status.json","index.html","private-import.html","health.json"))
     if name not in allowed: raise ValueError("Unexpected project file name")
     p=urlsplit(base)
     if p.scheme!="https" or not p.hostname or not p.hostname.endswith(".github.io") or p.query or p.fragment or p.username or p.password or p.port not in (None,443):
@@ -135,7 +137,7 @@ def verify_remote(base,run_id,attempt,fetcher=fetch_own):
     report=json.loads(fetcher(base,"health.json",tag))
     if report.get("run_id")!=str(run_id) or report.get("run_attempt")!=str(attempt) or report.get("status")!="validated_before_publish":
         raise ValueError("New deployment health report not visible yet")
-    required=set(LIVE_M3U+LIVE_TXT+TEST_M3U+TEST_TXT+("reachable.m3u","tvbox.json","tvbox-legacy.json","status.json","index.html"))
+    required=set(LIVE_M3U+LIVE_TXT+TEST_M3U+TEST_TXT+("reachable.m3u","tvbox.json","tvbox-legacy.json","status.json","index.html","private-import.html"))
     if set(report["files"])!=required: raise ValueError("Health report file list mismatch")
     for name,expected in report["files"].items():
         data=fetcher(base,name,tag)
@@ -156,3 +158,4 @@ def main():
     print(json.dumps({"mode":a.mode,"validated_files":len(report["files"]),"formal_entries":report["formal_entries"],"official_web_entries":report["official_web_entries"]}))
 
 if __name__=="__main__":main()
+
