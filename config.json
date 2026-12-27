@@ -77,5 +77,6 @@
       "rights_note": "HLS.js 开发者公开示例，供播放器兼容性测试；不计入正式电视频道",
       "rights_url": "https://github.com/video-dev/hls.js/blob/master/demo/basic-usage.html"
     }
-  ]
+  ],
+  "public_base_url": "https://john559-1.github.io/mytv-cloud/"
 }
