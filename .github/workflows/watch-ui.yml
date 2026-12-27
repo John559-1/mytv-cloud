@@ -4,12 +4,18 @@ on:
     paths:
       - site/index.html
       - tests/watch_ui_smoke.py
+      - tests/private_worker_browser_smoke.py
+      - tests/private_worker_browser_fixture.mjs
+      - private_worker.mjs
       - .github/workflows/watch-ui.yml
   push:
     branches: [main]
     paths:
       - site/index.html
       - tests/watch_ui_smoke.py
+      - tests/private_worker_browser_smoke.py
+      - tests/private_worker_browser_fixture.mjs
+      - private_worker.mjs
       - .github/workflows/watch-ui.yml
   workflow_dispatch:
 permissions:
@@ -24,3 +30,5 @@ jobs:
           persist-credentials: false
       - name: Run offline test with preinstalled Chrome and ChromeDriver
         run: python3 tests/watch_ui_smoke.py
+      - name: Run private Worker browser and download test (fictional loopback only)
+        run: python3 tests/private_worker_browser_smoke.py
