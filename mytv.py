@@ -61,7 +61,7 @@ def fetch(url, allow_http=False, timeout=9, max_bytes=2_000_000, probe=False):
         if not 200 <= response.status < 300: raise ValueError("非成功响应")
         if probe:
             mime = response.headers.get("Content-Type", "").lower()
-            if mime.startswith(("video/", "audio/")):
+            if mime.startswith(("video/", "audio/")) and "mpegurl" not in mime and "m3u" not in mime:
                 # A streaming endpoint responded; do not transfer media payload.
                 return "", mime, versions
             raw = response.read(65536)

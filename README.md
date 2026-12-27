@@ -75,7 +75,7 @@ python3 make_demo.py
 - config.json、sources.example.json：正式配置与示例
 - site/index.html：移动端响应式模板
 - .github/workflows/update.yml：自动检查和发布
-- tests/test_mytv.py：独立的17项模拟数据单元测试
+- tests/test_mytv.py：独立的19项模拟数据单元测试
 - data/state.json、public/：当前空生产清单和状态，可由任务重新生成
 - make_demo.py：演示数据页面生成脚本
 

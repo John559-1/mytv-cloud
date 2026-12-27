@@ -82,6 +82,28 @@ class MyTVTest(unittest.TestCase):
             self.assertIn(r"\u003cscript\u003e",(out/"index.html").read_text())
     def test_no_sources(self):
         state=mytv.update(cfg([]),{},loader(""),good);self.assertEqual(state["channels"],[])
+    def test_hls_mime_not_mistaken_for_media(self):
+        class Response:
+            status=200
+            headers={"Content-Type":"audio/mpegurl"}
+            def __enter__(self): return self
+            def __exit__(self,*args): pass
+            def read(self,n): return b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nchild.m3u8\n"
+        with patch("mytv.public_network",return_value={4}),patch("mytv.build_opener") as op:
+            op.return_value.open.return_value=Response()
+            result=mytv.check({"url":"https://example.invalid/manifest.m3u8","allow_http":False,"probe":True},9)
+            self.assertEqual(result["state"],"reachable")
+    def test_binary_media_not_downloaded(self):
+        class Response:
+            status=200
+            headers={"Content-Type":"video/mp2t"}
+            def __enter__(self): return self
+            def __exit__(self,*args): pass
+            def read(self,n): raise AssertionError("binary media must not be downloaded")
+        with patch("mytv.public_network",return_value={4}),patch("mytv.build_opener") as op:
+            op.return_value.open.return_value=Response()
+            result=mytv.check({"url":"https://example.invalid/stream","allow_http":False,"probe":True},9)
+            self.assertEqual(result["state"],"response_only")
     def test_compatibility_sample_separate(self):
         conf=cfg([src()]);conf["test_streams"]=[{"id":"sample","name":"样本","url":"https://example.invalid/sample.m3u8","rights":"public-authorized","rights_note":"fixture"}]
         state=mytv.update(conf,{},loader(manifest(["测试直播"])),good)
