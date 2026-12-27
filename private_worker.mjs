@@ -155,8 +155,12 @@ async function readFile(fetcher, c, filename, token) {
         !Number.isSafeInteger(j.size) || j.size < 0 || j.size > MAX_FILE || typeof j.content !== "string") fail();
     const b64 = j.content.replace(/[\r\n]/g, "");
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b64)) fail();
-    const raw = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
-    if (raw.length !== j.size) fail();
+    // atob returns a binary string. Avoid Uint8Array.from(string, mapper):
+    // the per-byte iterator/callback is costly under Workers Free CPU limits.
+    const binary = atob(b64);
+    if (binary.length !== j.size) fail();
+    const raw = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) raw[i] = binary.charCodeAt(i);
     return raw;
   } finally { clearTimeout(timeout); }
 }

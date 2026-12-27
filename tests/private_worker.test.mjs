@@ -152,3 +152,24 @@ test("two catalogs dedup exact URLs; maximum rows guarded",async()=>{
   const overflow="type,name,url,status,note\n"+Array.from({length:601},(_,i)=>"live,a,https://example.invalid/"+i+",ok,n").join("\n");
   assert.throws(()=>parseCSV(bytes(overflow)));
 });
+
+test("large two-file synthetic response decodes wrapped base64 and UTF-8 exactly",async()=>{
+  const paths = ["directory.csv", "another.csv"];
+  const c = {...JSON.parse(env.PRIVATE_CONFIG_JSON), files:paths};
+  const contents = paths.map((_,file) => "type,name,url,status,note\r\n" +
+    Array.from({length:300},(_,i)=>`web,虚构节目${file}-${i},https://example.invalid/f${file}/${i},test,${"x".repeat(150)}😀\r\n`).join(""));
+  assert.ok(contents.reduce((n,s)=>n+bytes(s).length,0) <= 128*1024);
+  const calls=[];
+  const r=await handle(request("/catalog.json"),{...env,PRIVATE_CONFIG_JSON:JSON.stringify(c),APPROVED_LIVE_JSON:"[]"},async(url)=>{
+    const filename=new URL(url).pathname.split("/").at(-1);
+    const data=contents[paths.indexOf(filename)];
+    assert.ok(data); calls.push(filename);
+    return fixture(data,filename,{content:Buffer.from(data).toString("base64").replace(/.{1,60}/g,"$&\r\n")});
+  });
+  assert.equal(r.status,200); assert.deepEqual(calls,paths);
+  const j=await r.json();
+  assert.equal(j.rows.length,600); assert.deepEqual(j.channels,[]);
+  assert.equal(j.rows[0].name,"虚构节目0-0");
+  assert.equal(j.rows.at(-1).name,"虚构节目1-299");
+  assert.equal(j.rows.at(-1).note,"x".repeat(150)+"😀");
+});

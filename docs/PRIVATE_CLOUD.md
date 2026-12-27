@@ -15,6 +15,9 @@
   原型限制单文件 96 KiB、合计 128 KiB、合计 600 个有效记录、单字段 4096 字符。
   配置和批准列表各最多 5 KB；大目录可能超过免费 CPU/存储限制。真实云端 CPU 和
   私人目录大小尚未验证，不能承诺免费额度始终足够；不自动升级。
+  部署前先用少量虚构行验证实际 Free CPU，之后再逐步增加明确授权的目录规模。
+  600 行、约 124 KiB 两文件的本地 Node 合成压力测试显示，优化 Base64 解码可降低
+  CPU 开销，但完整目录 JSON 等接口仍可能超过 10 ms；Node 数据不是 Cloudflare 计费测量。
 - GitHub 有自己的 API 速率限制；每个请求都会重新读取，失败时返回统一 503，
   不保留旧地址或自动转发。云服务可能发生停机、额度耗尽或拒绝服务；
   不适合频繁轮询，也不是永久在线承诺。
@@ -43,6 +46,8 @@
 3. GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens：
    仅授权 **指定的私人源仓库**，Contents: Read-only、Metadata: Read-only（默认），
    设合理到期时间；不给其他仓库、写入或管理权限。若你的组织需要审批，先等待批准。
+   细粒度 token 的 Contents 只读权限仍是仓库级而非单文件级：应优先使用仅包含本人愿意
+   让此服务读取的独立私人源仓库。不应使用带有其他敏感资料的仓库。
    直接在 Cloudflare Worker 的 Settings → Variables and Secrets 中输入为 **Secret**，
    不在公开网页、URL、代码、测试、截图或聊天中输入 token。
 4. 创建四个 **Secret**（不是明文变量）。以下都是不可用的格式示例：
@@ -57,7 +62,9 @@
 
      base_url 必须为真实 Worker 的 HTTPS origin（无末尾斜线或路径），
      files 是相对仓库根目录的 ASCII CSV 文件路径（1–2 个，不接受遍历路径）。
-     CSV UTF-8，列为 `type,name,url,status,note`（顺序可变）。
+     CSV UTF-8，列为 `type,name,url,status,note`（顺序可变）。请本人确认指定路径为
+     普通 CSV（非符号链接或子模块），GitHub Contents API 可能透明解析符号链接，
+     该 API 不能代替仓库级权限隔离。
    - `APPROVED_LIVE_JSON`：先设 `[]`。目录只读取、展示文本，并不会自动将
      原始 URL 变成直播。仅当本人确认真实直播直链授权后才加入对应条目；
      URL 必须与当次目录中的记录完全匹配，标记明确优先级及授权依据。
