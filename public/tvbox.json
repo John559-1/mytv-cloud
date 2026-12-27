@@ -1,0 +1,22 @@
+{
+  "sites": [],
+  "parses": [],
+  "flags": [],
+  "lives": [
+    {
+      "name": "MyTV Cloud",
+      "type": 0,
+      "url": "https://john559-1.github.io/mytv-cloud/live.txt"
+    },
+    {
+      "name": "MyTV Cloud M3U",
+      "type": 0,
+      "url": "https://john559-1.github.io/mytv-cloud/live.m3u"
+    },
+    {
+      "name": "MyTV Cloud Compatible",
+      "type": 0,
+      "url": "https://john559-1.github.io/mytv-cloud/compat-group.txt"
+    }
+  ]
+}

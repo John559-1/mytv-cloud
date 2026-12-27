@@ -1,0 +1,18 @@
+{
+  "sites": [],
+  "parses": [],
+  "flags": [],
+  "lives": [
+    {
+      "group": "电影电视剧",
+      "channels": [
+        {
+          "name": "RetroStrange TV · 经典影视（英语）",
+          "urls": [
+            "https://live.retrostrange.com/hls/stream.m3u8"
+          ]
+        }
+      ]
+    }
+  ]
+}
