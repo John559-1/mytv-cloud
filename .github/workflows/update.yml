@@ -8,6 +8,7 @@ on:
     paths:
       - config.json
       - mytv.py
+      - verify_exports.py
       - site/**
       - tests/**
       - .github/workflows/update.yml
@@ -31,6 +32,8 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -v
       - run: python mytv.py
+      - name: Validate all subscription formats before publishing
+        run: python verify_exports.py local
       - name: Persist last known source and check results
         run: |
           git config user.name "mytv-cloud[bot]"
@@ -56,3 +59,18 @@ jobs:
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
+  verify-public:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify live website and subscription file integrity
+        run: python verify_exports.py remote
