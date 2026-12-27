@@ -13,6 +13,21 @@ class ExportVerification(unittest.TestCase):
     def verify(self):return v.verify_local(self.out,self.state,self.config,"123","1")
     def test_valid_exports(self):
         result=self.verify();self.assertEqual(result["formal_entries"],1);self.assertEqual(result["test_entries"],1);self.assertEqual(len(result["files"]),17)
+    def test_unexpected_private_artifact_blocked(self):
+        (self.out/"synthetic-private.csv").write_text("synthetic fixture only")
+        with self.assertRaisesRegex(ValueError,"Unexpected file in public output"): self.verify()
+    def test_output_subdirectory_blocked(self):
+        (self.out/"unexpected").mkdir()
+        with self.assertRaisesRegex(ValueError,"Unexpected file in public output"): self.verify()
+    def test_output_symlink_blocked(self):
+        target=self.out/"live.txt"
+        original=target.read_bytes()
+        target.unlink()
+        with tempfile.TemporaryDirectory() as other:
+            outside=Path(other)/"fixture.txt"; outside.write_bytes(original)
+            try: target.symlink_to(outside)
+            except (OSError,NotImplementedError): self.skipTest("Symlinks unavailable")
+            with self.assertRaisesRegex(ValueError,"Unexpected file in public output"): self.verify()
     def test_private_import_template_integrity(self):
         with (self.out/"private-import.html").open("a",encoding="utf-8") as page: page.write("synthetic private data")
         with self.assertRaisesRegex(ValueError,"Private importer"): self.verify()
