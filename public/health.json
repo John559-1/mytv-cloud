@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-27T13:15:49+00:00",
-  "run_id": "52114112502",
+  "generated_at": "2026-12-27T15:27:00+00:00",
+  "run_id": "52130055981",
   "run_attempt": "1",
   "status": "validated_before_publish",
   "formal_entries": 2,
   "reachable_entries": 2,
   "test_entries": 1,
-  "official_web_entries": 24,
+  "official_web_entries": 27,
   "note": "Structure and agreement of project files only. Not proof of video playback, local network compatibility or rights.",
   "files": {
     "live.m3u": {
@@ -67,12 +67,12 @@
       "bytes": 574
     },
     "status.json": {
-      "sha256": "4f8d05aae2790fdf3b1716ab996495430161e03b24d7238ca916a2c2c51e6441",
-      "bytes": 7220
+      "sha256": "aee5636a5d9005b7b3ee44905da15ae627fcb4ce9affcf732d4a3d3e2f4cafa0",
+      "bytes": 7972
     },
     "index.html": {
-      "sha256": "f0f973229c2af6e8dbe52acbfd193501f04168f85867b1741aa4e5eae73bb0b9",
-      "bytes": 23826
+      "sha256": "f0835386d64bde4002302dbf6927d20e8d3d6babd2a528172f1e87c9e06d3f6d",
+      "bytes": 36079
     }
   }
 }

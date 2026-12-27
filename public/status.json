@@ -6,7 +6,7 @@
     "channels_with_response": 2
   },
   "tvbox_configs": true,
-  "updated_at": "2026-12-27T13:15:49+00:00",
+  "updated_at": "2026-12-27T15:27:00+00:00",
   "demo": false,
   "schedule_hours": 6,
   "test_streams": [
@@ -14,7 +14,7 @@
       "id": "hlsjs-demo",
       "name": "HLS 播放兼容性测试（非电视直播）",
       "state": "reachable",
-      "latency_ms": 52,
+      "latency_ms": 42,
       "dns_ipv4": true
     }
   ],
@@ -27,10 +27,10 @@
       "logo": "",
       "source": "sleutelstad-tv",
       "state": "reachable",
-      "latency_ms": 488,
+      "latency_ms": 469,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-27T13:15:49+00:00",
+      "checked_at": "2026-12-27T15:27:00+00:00",
       "included": true,
       "original_name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
       "channel_key": "1ff84cdaf033d8d46d310cfb",
@@ -47,10 +47,10 @@
       "logo": "",
       "source": "retrostrange-tv",
       "state": "reachable",
-      "latency_ms": 88,
+      "latency_ms": 92,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-27T13:15:49+00:00",
+      "checked_at": "2026-12-27T15:27:00+00:00",
       "included": true,
       "original_name": "RetroStrange TV · 经典影视（英语）",
       "channel_key": "972de79354df06b70424fd2c",
@@ -65,14 +65,14 @@
       "id": "retrostrange-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2026-12-27T13:15:49+00:00",
+      "last_success": "2026-12-27T15:27:00+00:00",
       "rights_url": "https://live.retrostrange.com/"
     },
     {
       "id": "sleutelstad-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2026-12-27T13:15:49+00:00",
+      "last_success": "2026-12-27T15:27:00+00:00",
       "rights_url": "https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/"
     }
   ],
@@ -209,6 +209,24 @@
       "url": "https://www.youtube.com/channel/UC30KnUIy5oIj325JwiBTqxw",
       "category": "海外新闻",
       "note": "官方节目及定时新闻直播；不是 24 小时 IPTV 频道。"
+    },
+    {
+      "name": "民视新闻 · 台湾",
+      "url": "https://www.ftvnews.com.tw/live/live-channel/",
+      "category": "港澳台",
+      "note": "运营方官方新闻直播页；已核实页面，地区及实际播放以官网为准。"
+    },
+    {
+      "name": "澳广视 TDM · 澳门电视及电台",
+      "url": "https://www.tdm.com.mo/zh-hans/live",
+      "category": "港澳台",
+      "note": "运营方官方直播目录（简体中文）；各频道地区可用性以官网为准。"
+    },
+    {
+      "name": "新唐人亚太电视台 · 台湾",
+      "url": "https://www.ntdtv.com.tw/live",
+      "category": "港澳台",
+      "note": "运营方官方直播与节目表入口；地区及实际播放以官网为准。"
     }
   ]
 }
