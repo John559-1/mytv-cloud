@@ -231,10 +231,23 @@ function output(path, rows, groups, base) {
     {name:"MyTV Private M3U",type:0,url:base+"/live.m3u"}] : groups;
   return ["application/json; charset=utf-8",json({sites:[],parses:[],flags:[],lives})];
 }
+// Public operational readiness only. No catalog fetching, values, sizes, or identifiers.
+function healthz(request,env,url) {
+  if (url.search) return reply(request,400,"Query not supported");
+  if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
+  let code="ready_for_login";
+  try {
+    const c=settings(env);
+    if(url.origin!==c.base_url) return reply(request,404,"Not found");
+  } catch { code="private_config"; }
+  if (code==="ready_for_login" && (!deviceSecret(env.DEVICE_PASSWORD) || env.DEVICE_PASSWORD===env.GITHUB_TOKEN)) code="device_password";
+  return reply(request,code==="ready_for_login"?200:503,json({service:"mytv-private",revision:"setup-check-v1",status:code,cached:false}),"application/json; charset=utf-8");
+}
 export async function handle(request, env, fetcher=globalThis.fetch) {
   let diagnostic = false, setupStatus = false, stage = "private_config";
   try {
     const url = new URL(request.url);
+    if (url.pathname === "/healthz") return healthz(request,env,url);
     setupStatus = url.pathname === "/status.json" && !url.search && ["GET","HEAD"].includes(request.method);
     const c = settings(env);
     if (url.origin !== c.base_url) return reply(request,404,"Not found");

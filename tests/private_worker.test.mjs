@@ -256,3 +256,18 @@ test("setup diagnostic is coarse; GitHub credential format is only reported afte
   assert.equal(padded.status,200);
   assert.equal(calls.length,1);
 });
+
+test("public health endpoint only reports login readiness, never reads GitHub",async()=>{
+  const {fetcher,calls}=mock();
+  for(const [cfg,status,expected] of [[env,200,"ready_for_login"],[{...env,DEVICE_PASSWORD:"short!"},503,"device_password"],[{...env,PRIVATE_CONFIG_JSON:"bad"},503,"private_config"]]) {
+    const r=await handle(request("/healthz",{headers:{}}),cfg,fetcher);
+    assert.equal(r.status,status);
+    const body=await r.text();
+    assert.deepEqual(JSON.parse(body),{service:"mytv-private",revision:"setup-check-v1",status:expected,cached:false});
+    for(const secret of [pass,token,"synthetic-owner","directory.csv","example.invalid"]) assert.ok(!body.includes(secret));
+  }
+  assert.equal((await handle(request("/healthz?x=1"),env,fetcher)).status,400);
+  assert.equal((await handle(request("/healthz",{method:"POST"}),env,fetcher)).status,405);
+  assert.equal((await handle(new Request("https://other.example.invalid/healthz"),env,fetcher)).status,404);
+  assert.equal(calls.length,0);
+});
