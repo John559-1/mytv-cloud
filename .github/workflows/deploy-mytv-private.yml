@@ -1,0 +1,47 @@
+name: Deploy MyTV private Worker
+
+on:
+  push:
+    branches: [cloudflare-private-production]
+    paths:
+      - '.github/workflows/deploy-mytv-private.yml'
+      - 'private_worker.mjs'
+      - 'tests/private_worker.test.mjs'
+      - 'wrangler.jsonc'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mytv-private-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: mytv-private-production
+    steps:
+      - name: Checkout production branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate Worker and run synthetic tests
+        run: |
+          node --check private_worker.mjs
+          node --test tests/private_worker.test.mjs
+      - name: Install pinned Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/mytv-wrangler" --no-audit --no-fund --no-package-lock wrangler@4.177.0
+      - name: Deploy Worker without changing runtime secrets
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing deploy account}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing deploy token}"
+          "$RUNNER_TEMP/mytv-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --keep-vars
