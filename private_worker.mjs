@@ -31,8 +31,14 @@ function secretJSON(value) {
   if (typeof value !== "string" || encoder.encode(value).length > 5120) fail();
   return JSON.parse(value);
 }
-function secret(s) {
+function githubSecret(s) {
   return typeof s === "string" && /^[A-Za-z0-9_.~-]{32,4096}$/.test(s);
+}
+// Accept visible Unicode and punctuation in device passwords, with a separate
+// minimum length and byte cap. GitHub token validation remains unchanged.
+function deviceSecret(s) {
+  return typeof s === "string" && s.length <= 4096 && [...s].length >= 16 &&
+    encoder.encode(s).length <= 4096 && !/[\p{C}\p{Z}]/u.test(s);
 }
 function segment(s) { return /^[A-Za-z0-9_.-]+$/.test(s) && s !== "." && s !== ".."; }
 function settings(env) {
@@ -44,7 +50,7 @@ function settings(env) {
       !c.files.every(p => typeof p === "string" && p.length <= 256 && p.endsWith(".csv") && p.split("/").every(segment))) fail();
   const u = new URL(c.base_url);
   if (u.protocol !== "https:" || u.username || u.password || u.origin !== c.base_url || u.port) fail();
-  if (!secret(env.DEVICE_PASSWORD) || !secret(env.GITHUB_TOKEN) || env.DEVICE_PASSWORD === env.GITHUB_TOKEN) fail();
+  if (!deviceSecret(env.DEVICE_PASSWORD) || !githubSecret(env.GITHUB_TOKEN) || env.DEVICE_PASSWORD === env.GITHUB_TOKEN) fail();
   return c;
 }
 async function authenticate(req, password) {
@@ -53,13 +59,13 @@ async function authenticate(req, password) {
   let input = "";
   try {
     if (auth.startsWith("Basic ")) {
-      const raw = atob(auth.slice(6));
+      const raw = new TextDecoder("utf-8", {fatal:true, ignoreBOM:true}).decode(Uint8Array.from(atob(auth.slice(6)), ch => ch.charCodeAt(0)));
       if (!raw.startsWith("mytv:")) return false;
       input = raw.slice(5);
     } else if (auth.startsWith("Bearer ")) input = auth.slice(7);
     else return false;
   } catch { return false; }
-  if (!secret(input)) return false;
+  if (!deviceSecret(input)) return false;
   const [a, b] = await Promise.all([input, password].map(s => crypto.subtle.digest("SHA-256", encoder.encode(s))));
   const x = new Uint8Array(a), y = new Uint8Array(b);
   let diff = 0;

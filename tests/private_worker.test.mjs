@@ -216,3 +216,24 @@ test("status failure exposes only fixed stage codes after successful authenticat
   assert.equal(badConfig.status,503); assert.equal(await badConfig.text(),"Private catalog unavailable; retry later");
   assert.ok(calls.length>0);
 });
+
+test("device passwords accept visible punctuation and UTF-8; short and invalid passwords fail closed",async()=>{
+  const {fetcher,calls}=mock();
+  const valid=["7a@K!9b#P2v$X8zQ", "7a@K！9b#P2v$X8zQ", "安全測試用字串7a!K9P2vQ"];
+  for (const pw of valid) {
+    assert.ok([...pw].length>=16);
+    const cfg={...env,DEVICE_PASSWORD:pw};
+    const header="Basic "+Buffer.from("mytv:"+pw,"utf8").toString("base64");
+    const r=await handle(request("/status.json",{headers:{Authorization:header}}),cfg,fetcher);
+    assert.equal(r.status,200);
+    assert.equal((await r.json()).status,"ready");
+    assert.equal((await handle(request("/",{headers:{}}),cfg,fetcher)).status,401);
+    assert.equal((await handle(request("/",{headers:{Authorization:header.slice(0,-4)+"AAAA"}}),cfg,fetcher)).status,401);
+  }
+  const before=calls.length;
+  for(const pw of ["short!pw10","123456789012345","16 chars with space!","abcDEF1234567890\n","abcDEF1234567890\u200b"]) {
+    assert.equal((await handle(request(),{...env,DEVICE_PASSWORD:pw},fetcher)).status,503);
+  }
+  assert.equal((await handle(request(),{...env,GITHUB_TOKEN:"synthetic!",DEVICE_PASSWORD:valid[0]},fetcher)).status,503);
+  assert.equal(calls.length,before);
+});
