@@ -1,0 +1,9 @@
+{
+  "name": "mytv-private",
+  "main": "cloudflare/smoke.mjs",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": false},
+  "keep_vars": true
+}
