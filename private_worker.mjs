@@ -8,7 +8,7 @@ const DOWNLOADS = {
   "/download/live.txt": "/live.txt",
   "/download/tvbox-legacy.json": "/tvbox-legacy.json",
 };
-const ROUTES = new Set(["/", "/catalog.json", "/live.m3u", "/live.m3u8", "/live.txt",
+const ROUTES = new Set(["/", "/status.json", "/catalog.json", "/live.m3u", "/live.m3u8", "/live.txt",
   "/tvbox.json", "/tvbox-legacy.json", ...Object.keys(DOWNLOADS)]);
 const encoder = new TextEncoder();
 const headers = {
@@ -204,7 +204,7 @@ function page(rows, groups) {
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>MyTV 私人目录</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#091623;color:#edf6fb;max-width:900px;margin:auto;padding:20px}a{color:#77edc0;margin-right:16px}a:focus{outline:3px solid #77edc0}article{border-top:1px solid #486073;overflow-wrap:anywhere;padding:12px 0}nav{display:flex;flex-wrap:wrap;gap:12px}</style>' +
     '<h1>MyTV 私人目录</h1><p>当前读取成功。原始状态并非授权或播放证明；没有访问任何媒体。目录 ' + rows.length +
-    ' 条，明确批准直连线路 ' + count + ' 条。</p><nav><a href="/catalog.json">完整目录 JSON</a><a href="/live.m3u">M3U</a><a href="/live.txt">TXT</a><a href="/tvbox.json">新版 TVBox</a><a href="/tvbox-legacy.json">旧版 TVBox</a></nav>' +
+    ' 条，明确批准直连线路 ' + count + ' 条。</p><nav><a href="/status.json">同步状态</a><a href="/catalog.json">完整目录 JSON</a><a href="/live.m3u">M3U</a><a href="/live.txt">TXT</a><a href="/tvbox.json">新版 TVBox</a><a href="/tvbox-legacy.json">旧版 TVBox</a></nav>' +
     '<h2>本机下载（仅支持本地导入的播放器）</h2><nav><a href="/download/live.m3u">下载 M3U</a><a href="/download/live.txt">下载 TXT</a><a href="/download/tvbox-legacy.json">下载旧版 TVBox</a></nav><p>下载的文件含私人地址，请勿分享或上传第三方。每次访问重新读取；设备必须支持鉴权。目录最多显示 100 条，可使用浏览器页面查找。</p>' +
     displayed.map(r=>'<article><h3>'+esc(r.name)+'</h3><p>'+esc(r.type)+' · 原始状态：'+esc(r.status)+'</p><p>'+esc(r.note)+'</p><code>'+esc(r.url)+'</code></article>').join("")+'</html>';
 }
@@ -227,6 +227,7 @@ function output(path, rows, groups, base) {
   return ["application/json; charset=utf-8",json({sites:[],parses:[],flags:[],lives})];
 }
 export async function handle(request, env, fetcher=globalThis.fetch) {
+  let diagnostic = false, stage = "approval_config";
   try {
     const url = new URL(request.url), c = settings(env);
     if (url.origin !== c.base_url) return reply(request,404,"Not found");
@@ -235,11 +236,14 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
     if (!ROUTES.has(url.pathname)) return reply(request,404,"Not found");
     if (!await authenticate(request,env.DEVICE_PASSWORD)) return reply(request,401,"Authentication required",undefined,{"WWW-Authenticate":'Basic realm="MyTV Private", charset="UTF-8"'});
+    diagnostic = url.pathname === "/status.json";
     const approvals = secretJSON(env.APPROVED_LIVE_JSON);
     const rows=[], seen=new Set();
     let total = 0, records = 0;
     for (const filename of c.files) {
+      stage = "github_read";
       const raw = await readFile(fetcher,c,filename,env.GITHUB_TOKEN);
+      stage = "csv_validation";
       total += raw.length;
       if (total > MAX_BYTES) fail();
       const entries = parseCSV(raw);
@@ -247,11 +251,27 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
       if (records > MAX_ROWS) fail();
       for (const r of entries) if (!seen.has(r.url)) { seen.add(r.url); rows.push(r); }
     }
+    stage = "approval_validation";
     const groups=approved(rows,approvals);
+    if (diagnostic) {
+      const channels=groups.reduce((n,g)=>n+g.channels.length,0);
+      const lines=groups.reduce((n,g)=>n+g.channels.reduce((m,c)=>m+c.urls.length,0),0);
+      return reply(request,200,json({
+        status:"ready", files_read:c.files.length, bytes_read:total,
+        entries_before_cross_file_dedup:records, unique_entries:rows.length,
+        cross_file_duplicates:records-rows.length, approved_channels:channels,
+        approved_lines:lines, live_probe:"not_performed", cached:false
+      }),"application/json; charset=utf-8");
+    }
     const file = DOWNLOADS[url.pathname];
     const [type,body] = output(file || url.pathname,rows,groups,c.base_url);
     // Never include secrets, exception data or upstream details in error responses.
     return reply(request,200,body,type,file ? {"Content-Disposition":'attachment; filename="'+file.slice(1)+'"'} : {});
-  } catch { return reply(request,503,"Private catalog unavailable; retry later"); }
+  } catch {
+    // Only a successfully authenticated status request receives a fixed diagnostic
+    // code. No filenames, URLs, token values, raw upstream errors or exception text.
+    if (diagnostic) return reply(request,503,json({status:"unavailable",stage,cached:false}),"application/json; charset=utf-8");
+    return reply(request,503,"Private catalog unavailable; retry later");
+  }
 }
 export default {fetch(request,env) {return handle(request,env);}};

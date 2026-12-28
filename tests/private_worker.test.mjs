@@ -36,7 +36,7 @@ function mock(data=csv) {
 }
 test("unauthenticated requests never read GitHub; all routes protected",async()=>{
   const {fetcher,calls}=mock();
-  for (const path of ["/","/catalog.json","/live.m3u","/live.m3u8","/live.txt","/tvbox.json","/tvbox-legacy.json","/download/live.m3u","/download/live.txt","/download/tvbox-legacy.json"]) {
+  for (const path of ["/","/status.json","/catalog.json","/live.m3u","/live.m3u8","/live.txt","/tvbox.json","/tvbox-legacy.json","/download/live.m3u","/download/live.txt","/download/tvbox-legacy.json"]) {
     const r=await handle(request(path,{headers:{}}),env,fetcher);
     assert.equal(r.status,401); assert.match(r.headers.get("WWW-Authenticate"),/^Basic/);
     assert.equal(r.headers.get("Cache-Control"),"private, no-store, max-age=0");
@@ -172,4 +172,47 @@ test("large two-file synthetic response decodes wrapped base64 and UTF-8 exactly
   assert.equal(j.rows[0].name,"虚构节目0-0");
   assert.equal(j.rows.at(-1).name,"虚构节目1-299");
   assert.equal(j.rows.at(-1).note,"x".repeat(150)+"😀");
+});
+
+test("authenticated readiness reports counts only, including cross-file dedup",async()=>{
+  const {fetcher,calls}=mock();
+  const c={...JSON.parse(env.PRIVATE_CONFIG_JSON),files:["directory.csv","another.csv"]};
+  const r=await handle(request("/status.json"),{...env,PRIVATE_CONFIG_JSON:JSON.stringify(c)},fetcher);
+  assert.equal(r.status,200);
+  const body=await r.text();
+  assert.deepEqual(JSON.parse(body),{status:"ready",files_read:2,bytes_read:2*bytes(csv).length,
+    entries_before_cross_file_dedup:6,unique_entries:3,cross_file_duplicates:3,
+    approved_channels:1,approved_lines:2,live_probe:"not_performed",cached:false});
+  for (const value of [pass,token,"example.invalid","directory.csv","another.csv","合成频道","synthetic-repo"])
+    assert.ok(!body.includes(value));
+  assert.equal(calls.length,2);
+  assert.match(r.headers.get("Content-Type"),/application\/json/);
+  assert.match(r.headers.get("Cache-Control"),/no-store/);
+  const head=await handle(request("/status.json",{method:"HEAD"}),env,fetcher);
+  assert.equal(head.status,200); assert.equal(await head.text(),"");
+  const empty=await handle(request("/status.json"),{...env,APPROVED_LIVE_JSON:"[]"},fetcher);
+  assert.equal((await empty.json()).approved_lines,0);
+});
+
+test("status failure exposes only fixed stage codes after successful authentication",async()=>{
+  const {fetcher,calls}=mock();
+  const scenarios=[
+    [{...env,APPROVED_LIVE_JSON:"not-json"},fetcher,"approval_config"],
+    [env,async()=>new Response(pass+token+csv,{status:403}),"github_read"],
+    [env,async()=>fixture("bad,header"),"csv_validation"],
+    [{...env,APPROVED_LIVE_JSON:"{}"},fetcher,"approval_validation"]
+  ];
+  for (const [cfg,fetch,stage] of scenarios) {
+    const r=await handle(request("/status.json"),cfg,fetch);
+    assert.equal(r.status,503);
+    assert.deepEqual(await r.json(),{status:"unavailable",stage,cached:false});
+    const normal=await handle(request("/live.m3u"),cfg,fetch);
+    assert.equal(normal.status,503);
+    assert.equal(await normal.text(),"Private catalog unavailable; retry later");
+  }
+  const unauth=await handle(request("/status.json",{headers:{}}),{...env,APPROVED_LIVE_JSON:"not-json"},fetcher);
+  assert.equal(unauth.status,401); assert.equal(await unauth.text(),"Authentication required");
+  const badConfig=await handle(request("/status.json"),{...env,PRIVATE_CONFIG_JSON:"bad"},fetcher);
+  assert.equal(badConfig.status,503); assert.equal(await badConfig.text(),"Private catalog unavailable; retry later");
+  assert.ok(calls.length>0);
 });
