@@ -50,7 +50,6 @@ function settings(env) {
       !c.files.every(p => typeof p === "string" && p.length <= 256 && p.endsWith(".csv") && p.split("/").every(segment))) fail();
   const u = new URL(c.base_url);
   if (u.protocol !== "https:" || u.username || u.password || u.origin !== c.base_url || u.port) fail();
-  if (!deviceSecret(env.DEVICE_PASSWORD) || !githubSecret(env.GITHUB_TOKEN) || env.DEVICE_PASSWORD === env.GITHUB_TOKEN) fail();
   return c;
 }
 async function authenticate(req, password) {
@@ -233,22 +232,30 @@ function output(path, rows, groups, base) {
   return ["application/json; charset=utf-8",json({sites:[],parses:[],flags:[],lives})];
 }
 export async function handle(request, env, fetcher=globalThis.fetch) {
-  let diagnostic = false, stage = "approval_config";
+  let diagnostic = false, setupStatus = false, stage = "private_config";
   try {
-    const url = new URL(request.url), c = settings(env);
+    const url = new URL(request.url);
+    setupStatus = url.pathname === "/status.json" && !url.search && ["GET","HEAD"].includes(request.method);
+    const c = settings(env);
     if (url.origin !== c.base_url) return reply(request,404,"Not found");
     // No credential-bearing query, redirects, mutating methods or unauthenticated reads.
     if (url.search) return reply(request,400,"Query not supported");
     if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
     if (!ROUTES.has(url.pathname)) return reply(request,404,"Not found");
+    stage = "device_password";
+    if (!deviceSecret(env.DEVICE_PASSWORD) || env.DEVICE_PASSWORD === env.GITHUB_TOKEN) fail();
     if (!await authenticate(request,env.DEVICE_PASSWORD)) return reply(request,401,"Authentication required",undefined,{"WWW-Authenticate":'Basic realm="MyTV Private", charset="UTF-8"'});
     diagnostic = url.pathname === "/status.json";
+    stage = "github_token";
+    const token = typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+    if (!githubSecret(token) || token === env.DEVICE_PASSWORD) fail();
+    stage = "approval_config";
     const approvals = secretJSON(env.APPROVED_LIVE_JSON);
     const rows=[], seen=new Set();
     let total = 0, records = 0;
     for (const filename of c.files) {
       stage = "github_read";
-      const raw = await readFile(fetcher,c,filename,env.GITHUB_TOKEN);
+      const raw = await readFile(fetcher,c,filename,token);
       stage = "csv_validation";
       total += raw.length;
       if (total > MAX_BYTES) fail();
@@ -274,9 +281,13 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     // Never include secrets, exception data or upstream details in error responses.
     return reply(request,200,body,type,file ? {"Content-Disposition":'attachment; filename="'+file.slice(1)+'"'} : {});
   } catch {
-    // Only a successfully authenticated status request receives a fixed diagnostic
-    // code. No filenames, URLs, token values, raw upstream errors or exception text.
+    // No filenames, URLs, token values, raw upstream errors or exception text.
+    // Only authenticated requests receive upstream/approval diagnostic codes.
     if (diagnostic) return reply(request,503,json({status:"unavailable",stage,cached:false}),"application/json; charset=utf-8");
+    // The public status endpoint may disclose only two coarse setup categories,
+    // when login is not possible at all. Never disclose values or lengths.
+    if (setupStatus && ["private_config","device_password"].includes(stage))
+      return reply(request,503,json({status:"setup_required",code:stage,cached:false}),"application/json; charset=utf-8");
     return reply(request,503,"Private catalog unavailable; retry later");
   }
 }

@@ -213,7 +213,7 @@ test("status failure exposes only fixed stage codes after successful authenticat
   const unauth=await handle(request("/status.json",{headers:{}}),{...env,APPROVED_LIVE_JSON:"not-json"},fetcher);
   assert.equal(unauth.status,401); assert.equal(await unauth.text(),"Authentication required");
   const badConfig=await handle(request("/status.json"),{...env,PRIVATE_CONFIG_JSON:"bad"},fetcher);
-  assert.equal(badConfig.status,503); assert.equal(await badConfig.text(),"Private catalog unavailable; retry later");
+  assert.equal(badConfig.status,503); assert.deepEqual(await badConfig.json(),{status:"setup_required",code:"private_config",cached:false});
   assert.ok(calls.length>0);
 });
 
@@ -234,6 +234,25 @@ test("device passwords accept visible punctuation and UTF-8; short and invalid p
   for(const pw of ["short!pw10","123456789012345","16 chars with space!","abcDEF1234567890\n","abcDEF1234567890\u200b"]) {
     assert.equal((await handle(request(),{...env,DEVICE_PASSWORD:pw},fetcher)).status,503);
   }
-  assert.equal((await handle(request(),{...env,GITHUB_TOKEN:"synthetic!",DEVICE_PASSWORD:valid[0]},fetcher)).status,503);
+  assert.equal((await handle(request(),{...env,GITHUB_TOKEN:"synthetic!",DEVICE_PASSWORD:valid[0]},fetcher)).status,401);
   assert.equal(calls.length,before);
+});
+
+test("setup diagnostic is coarse; GitHub credential format is only reported after login",async()=>{
+  const {fetcher,calls}=mock();
+  const badPassword={...env,DEVICE_PASSWORD:"short!"};
+  const setup=await handle(request("/status.json",{headers:{}}),badPassword,fetcher);
+  assert.equal(setup.status,503);
+  assert.deepEqual(await setup.json(),{status:"setup_required",code:"device_password",cached:false});
+  assert.equal(await (await handle(request("/",{headers:{}}),badPassword,fetcher)).text(),"Private catalog unavailable; retry later");
+  const badToken={...env,GITHUB_TOKEN:"invalid!"};
+  const unauth=await handle(request("/status.json",{headers:{}}),badToken,fetcher);
+  assert.equal(unauth.status,401);
+  const authorized=await handle(request("/status.json"),badToken,fetcher);
+  assert.equal(authorized.status,503);
+  assert.deepEqual(await authorized.json(),{status:"unavailable",stage:"github_token",cached:false});
+  assert.equal(calls.length,0);
+  const padded=await handle(request("/status.json"),{...env,GITHUB_TOKEN:" "+token+"\n"},fetcher);
+  assert.equal(padded.status,200);
+  assert.equal(calls.length,1);
 });
