@@ -64,6 +64,9 @@ async function authenticate(req, password) {
     } else if (auth.startsWith("Bearer ")) input = auth.slice(7);
     else return false;
   } catch { return false; }
+  return passwordMatches(input,password);
+}
+async function passwordMatches(input,password) {
   if (!deviceSecret(input)) return false;
   const [a, b] = await Promise.all([input, password].map(s => crypto.subtle.digest("SHA-256", encoder.encode(s))));
   const x = new Uint8Array(a), y = new Uint8Array(b);
@@ -71,6 +74,82 @@ async function authenticate(req, password) {
   for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
   return diff === 0;
 }
+
+// Browser login preserves Basic/Bearer support for players.
+const SESSION_COOKIE = "__Host-mytv_session", SESSION_SECONDS=12*60*60;
+const formCSP = headers["Content-Security-Policy"].replace("form-action 'none'","form-action 'self'");
+const hex = bytes => Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+async function sessionMac(password,base,payload) {
+  const key=await crypto.subtle.importKey("raw",encoder.encode(password),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode("MyTV browser session v1\n"+base+"\n"+payload))));
+}
+async function issueSession(password,base) {
+  const payload=String(Math.floor(Date.now()/1000)+SESSION_SECONDS)+"."+hex(crypto.getRandomValues(new Uint8Array(16)));
+  return payload+"."+await sessionMac(password,base,payload);
+}
+async function sessionValid(req,password,base) {
+  const header=req.headers.get("Cookie")||"";
+  if (header.length>8192) return false;
+  const matches=header.split(";").map(s=>s.trim()).filter(s=>s.startsWith(SESSION_COOKIE+"="));
+  if(matches.length!==1) return false;
+  const raw=matches[0].slice(SESSION_COOKIE.length+1);
+  const m=/^(\d{10})\.([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(raw);
+  if(!m) return false;
+  const now=Math.floor(Date.now()/1000), expiry=Number(m[1]);
+  if(expiry<=now || expiry>now+SESSION_SECONDS) return false;
+  const expected=await sessionMac(password,base,m[1]+"."+m[2]);
+  let diff=0;
+  for(let i=0;i<expected.length;i++) diff|=expected.charCodeAt(i)^m[3].charCodeAt(i);
+  return diff===0;
+}
+function cookie(value,maxAge) {
+  return SESSION_COOKIE+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age="+maxAge;
+}
+function loginPage(req,invalid=false) {
+  const body='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MyTV Cloud 私人登录</title>'+
+  '<style>body{background:#091623;color:#edf6fb;font:16px/1.6 system-ui,sans-serif;margin:0;padding:24px;min-height:100vh;box-sizing:border-box;display:grid;place-items:center}main{box-sizing:border-box;width:100%;max-width:420px;background:#132539;border:1px solid #35526d;border-radius:20px;padding:28px}h1{margin:0 0 8px;font-size:29px}p{color:#b9cfdd;margin:0 0 24px}label{display:block;font-weight:600;margin-bottom:8px}input,button{font:inherit;width:100%;box-sizing:border-box;border-radius:10px;padding:14px}input{color:#eef6fa;background:#091623;border:1px solid #5c778e;margin-bottom:16px}button{border:0;background:#77edc0;color:#102820;font-weight:700}small{display:block;margin-top:18px;color:#b9cfdd}.error{color:#ffadb1;margin:0 0 12px}input:focus,button:focus{outline:3px solid #77edc0;outline-offset:2px}</style>'+
+  '<main><h1>MyTV Cloud</h1><p>私人源登录</p><form method="post" action="/login" autocomplete="on"><label for="password">访问密码</label>'+
+  (invalid?'<p class="error" role="alert">密码不正确，请重试。</p>':'')+
+  '<input id="password" type="password" name="password" autocomplete="current-password" required maxlength="4096" placeholder="输入你的访问密码"><button type="submit">进入私人库</button></form><small>只需设备访问密码，不要输入 GitHub 令牌。</small></main></html>';
+  return reply(req,invalid?403:200,body,"text/html; charset=utf-8",{"Content-Security-Policy":formCSP,"Referrer-Policy":"same-origin"});
+}
+function sameOriginPost(req,base) {
+  const origin=req.headers.get("Origin");
+  return origin===base || ((!origin||origin==="null") && req.headers.get("Sec-Fetch-Site")==="same-origin");
+}
+async function readLoginPassword(req) {
+  const limit=16384;
+  if (!/^application\/x-www-form-urlencoded(?:\s*;.*)?$/i.test(req.headers.get("Content-Type")||"")) return null;
+  const length=req.headers.get("Content-Length");
+  if(length && (!/^\d+$/.test(length)||Number(length)>limit)) return null;
+  if(!req.body) return null;
+  const reader=req.body.getReader();
+  let total=0;const chunks=[];
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      total+=value.byteLength;
+      if(total>limit){await reader.cancel();return null;}
+      chunks.push(value);
+    }
+    const bytes=new Uint8Array(total);let n=0;
+    for(const chunk of chunks){bytes.set(chunk,n);n+=chunk.byteLength;}
+    const p=[...new URLSearchParams(new TextDecoder("utf-8",{fatal:true}).decode(bytes))];
+    return p.length===1 && p[0][0]==="password" ? p[0][1] : null;
+  } catch {return null;}
+}
+async function loginRoute(req,env,base,path) {
+  if(path==="/login" && ["GET","HEAD"].includes(req.method))return loginPage(req);
+  if(req.method!=="POST")return reply(req,405,"Method not allowed",undefined,{Allow:path==="/login"?"GET, HEAD, POST":"POST"});
+  if(!sameOriginPost(req,base))return reply(req,403,"Forbidden");
+  if(path==="/logout")return reply(req,303,"",undefined,{Location:"/login","Set-Cookie":cookie("",0)});
+  const input=await readLoginPassword(req);
+  if(!await passwordMatches(input,env.DEVICE_PASSWORD))return loginPage(req,true);
+  const session=await issueSession(env.DEVICE_PASSWORD,base);
+  return reply(req,303,"",undefined,{Location:"/status.json","Set-Cookie":cookie(session,SESSION_SECONDS)});
+}
+
 function validURL(s) {
   if (typeof s !== "string" || s.length > MAX_FIELD || !/^https?:\/\//i.test(s) || /[\s\u0000-\u001f\u007f\\]/u.test(s)) return false;
   try {
@@ -208,7 +287,7 @@ function page(rows, groups) {
   const displayed = rows.slice(0,100), count = groups.reduce((n,g)=>n+g.channels.reduce((m,c)=>m+c.urls.length,0),0);
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>MyTV 私人目录</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#091623;color:#edf6fb;max-width:900px;margin:auto;padding:20px}a{color:#77edc0;margin-right:16px}a:focus{outline:3px solid #77edc0}article{border-top:1px solid #486073;overflow-wrap:anywhere;padding:12px 0}nav{display:flex;flex-wrap:wrap;gap:12px}</style>' +
-    '<h1>MyTV 私人目录</h1><p>当前读取成功。原始状态并非授权或播放证明；没有访问任何媒体。目录 ' + rows.length +
+    '<h1>MyTV 私人目录</h1><form method="post" action="/logout"><button type="submit">退出网页登录</button></form><p>当前读取成功。原始状态并非授权或播放证明；没有访问任何媒体。目录 ' + rows.length +
     ' 条，明确批准直连线路 ' + count + ' 条。</p><nav><a href="/status.json">同步状态</a><a href="/catalog.json">完整目录 JSON</a><a href="/live.m3u">M3U</a><a href="/live.txt">TXT</a><a href="/tvbox.json">新版 TVBox</a><a href="/tvbox-legacy.json">旧版 TVBox</a></nav>' +
     '<h2>本机下载（仅支持本地导入的播放器）</h2><nav><a href="/download/live.m3u">下载 M3U</a><a href="/download/live.txt">下载 TXT</a><a href="/download/tvbox-legacy.json">下载旧版 TVBox</a></nav><p>下载的文件含私人地址，请勿分享或上传第三方。每次访问重新读取；设备必须支持鉴权。目录最多显示 100 条，可使用浏览器页面查找。</p>' +
     displayed.map(r=>'<article><h3>'+esc(r.name)+'</h3><p>'+esc(r.type)+' · 原始状态：'+esc(r.status)+'</p><p>'+esc(r.note)+'</p><code>'+esc(r.url)+'</code></article>').join("")+'</html>';
@@ -253,11 +332,15 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     if (url.origin !== c.base_url) return reply(request,404,"Not found");
     // No credential-bearing query, redirects, mutating methods or unauthenticated reads.
     if (url.search) return reply(request,400,"Query not supported");
-    if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
-    if (!ROUTES.has(url.pathname)) return reply(request,404,"Not found");
     stage = "device_password";
     if (!deviceSecret(env.DEVICE_PASSWORD) || env.DEVICE_PASSWORD === env.GITHUB_TOKEN) fail();
-    if (!await authenticate(request,env.DEVICE_PASSWORD)) return reply(request,401,"Authentication required",undefined,{"WWW-Authenticate":'Basic realm="MyTV Private", charset="UTF-8"'});
+    if (url.pathname === "/login" || url.pathname === "/logout") return await loginRoute(request,env,c.base_url,url.pathname);
+    if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
+    if (!ROUTES.has(url.pathname)) return reply(request,404,"Not found");
+    if (!await authenticate(request,env.DEVICE_PASSWORD) && !await sessionValid(request,env.DEVICE_PASSWORD,c.base_url)) {
+      if(url.pathname==="/" && (request.headers.get("Accept")||"").includes("text/html"))return reply(request,303,"",undefined,{Location:"/login"});
+      return reply(request,401,"Authentication required",undefined,{"WWW-Authenticate":'Basic realm="MyTV Private", charset="UTF-8"'});
+    }
     diagnostic = url.pathname === "/status.json";
     stage = "github_token";
     const token = typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
@@ -292,7 +375,7 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     const file = DOWNLOADS[url.pathname];
     const [type,body] = output(file || url.pathname,rows,groups,c.base_url);
     // Never include secrets, exception data or upstream details in error responses.
-    return reply(request,200,body,type,file ? {"Content-Disposition":'attachment; filename="'+file.slice(1)+'"'} : {});
+    return reply(request,200,body,type,file ? {"Content-Disposition":'attachment; filename="'+file.slice(1)+'"'} : url.pathname==="/" ? {"Content-Security-Policy":formCSP} : {});
   } catch {
     // No filenames, URLs, token values, raw upstream errors or exception text.
     // Only authenticated requests receive upstream/approval diagnostic codes.

@@ -271,3 +271,46 @@ test("public health endpoint only reports login readiness, never reads GitHub",a
   assert.equal((await handle(new Request("https://other.example.invalid/healthz"),env,fetcher)).status,404);
   assert.equal(calls.length,0);
 });
+
+test("browser form login issues a bounded secure session; cookie authenticates without Basic",async()=>{
+ const {fetcher,calls}=mock();
+ const open=await handle(request("/login",{headers:{}}),env,fetcher);
+ assert.equal(open.status,200);assert.match(await open.text(),/type="password"/);
+ assert.match(open.headers.get("Content-Security-Policy"),/form-action 'self'/);
+ assert.equal(open.headers.get("WWW-Authenticate"),null);
+ const root=await handle(request("/",{headers:{Accept:"text/html"}}),env,fetcher);
+ assert.equal(root.status,303);assert.equal(root.headers.get("Location"),"/login");
+ function submit(password,origin=base){
+  return request("/login",{method:"POST",headers:{Origin:origin,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({password}).toString()});
+ }
+ const bad=await handle(submit("not-the-right-password"),env,fetcher);
+ assert.equal(bad.status,403);assert.equal(bad.headers.get("Set-Cookie"),null);
+ assert.equal((await handle(submit(pass,"https://evil.example.invalid"),env,fetcher)).status,403);
+ const good=await handle(submit(pass),env,fetcher);
+ assert.equal(good.status,303);
+ assert.equal(good.headers.get("Location"),"/status.json");
+ const full=good.headers.get("Set-Cookie");
+ assert.match(full,/^__Host-mytv_session=\d{10}\.[a-f0-9]{32}\.[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200$/);
+ assert.ok(!full.includes(pass)&&!full.includes(token));
+ const session=full.split(";")[0];
+ assert.equal(calls.length,0);
+ const ready=await handle(request("/status.json",{headers:{Cookie:session}}),env,fetcher);
+ assert.equal(ready.status,200);assert.equal((await ready.json()).status,"ready");
+ const altered=session.slice(0,-1)+(session.endsWith("0")?"1":"0");
+ assert.equal((await handle(request("/status.json",{headers:{Cookie:altered}}),env,fetcher)).status,401);
+ assert.equal((await handle(request("/status.json",{headers:{Cookie:session}}),{...env,DEVICE_PASSWORD:"different-password-123456"},fetcher)).status,401);
+ const out=await handle(request("/logout",{method:"POST",headers:{Origin:base,Cookie:session}}),env,fetcher);
+ assert.equal(out.status,303);assert.match(out.headers.get("Set-Cookie"),/Max-Age=0$/);
+ assert.equal(calls.length,1);
+});
+test("form accepts UTF-8 password and rejects oversized or cross-origin payloads",async()=>{
+ const {fetcher,calls}=mock(),pw="9A!bC3d！E4fG5hJK";
+ const cfg={...env,DEVICE_PASSWORD:pw};
+ const submit=(body,headers={})=>request("/login",{method:"POST",headers:{Origin:base,"Content-Type":"application/x-www-form-urlencoded",...headers},body});
+ const good=await handle(submit(new URLSearchParams({password:pw}).toString()),cfg,fetcher);
+ assert.equal(good.status,303);
+ assert.equal((await handle(submit("password="+ "X".repeat(17000)),cfg,fetcher)).status,403);
+ assert.equal((await handle(submit("password=abc&password=def"),cfg,fetcher)).status,403);
+ assert.equal((await handle(submit("password=x",{Origin:"https://evil.example.invalid"}),cfg,fetcher)).status,403);
+ assert.equal(calls.length,0);
+});
