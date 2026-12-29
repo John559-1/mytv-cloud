@@ -223,17 +223,30 @@ async function boundedJSON(response) {
   for (const p of parts) { all.set(p,pos); pos += p.byteLength; }
   return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(all));
 }
+class GitHubReadFailure extends Error {
+  constructor(reason) { super("GitHub catalog read failed"); this.reason=reason; }
+}
+function githubHTTPReason(status) {
+  if(status===401)return "unauthorized";
+  if(status===403)return "forbidden";
+  if(status===404)return "not_found";
+  if(status===429)return "rate_limited";
+  if(status>=500)return "upstream_unavailable";
+  return "unexpected_status";
+}
 async function readFile(fetcher, c, filename, token) {
   const url = new URL("https://api.github.com/repos/" + c.repository + "/contents/" + filename);
   url.searchParams.set("ref", c.ref);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
-    const r = await fetcher(url.toString(), {
+    let r;
+    try { r = await fetcher(url.toString(), {
       method: "GET", redirect: "error", cache: "no-store", signal: controller.signal,
       headers: {Accept:"application/vnd.github+json", Authorization:"Bearer " + token,
         "X-GitHub-Api-Version":"2022-11-28", "User-Agent":"MyTV-Private-Catalog/1.0"}
-    });
+    }); } catch { throw new GitHubReadFailure(controller.signal.aborted?"timeout":"network"); }
+    if (r.status!==200) throw new GitHubReadFailure(githubHTTPReason(r.status));
     const j = await boundedJSON(r);
     if (!j || j.type !== "file" || j.encoding !== "base64" || j.path !== filename ||
         !Number.isSafeInteger(j.size) || j.size < 0 || j.size > MAX_FILE || typeof j.content !== "string") fail();
@@ -246,6 +259,9 @@ async function readFile(fetcher, c, filename, token) {
     const raw = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) raw[i] = binary.charCodeAt(i);
     return raw;
+  } catch (err) {
+    if(err instanceof GitHubReadFailure) throw err;
+    throw new GitHubReadFailure(controller.signal.aborted?"timeout":"invalid_response");
   } finally { clearTimeout(timeout); }
 }
 function label(s) {
@@ -376,10 +392,10 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     const [type,body] = output(file || url.pathname,rows,groups,c.base_url);
     // Never include secrets, exception data or upstream details in error responses.
     return reply(request,200,body,type,file ? {"Content-Disposition":'attachment; filename="'+file.slice(1)+'"'} : url.pathname==="/" ? {"Content-Security-Policy":formCSP} : {});
-  } catch {
+  } catch (err) {
     // No filenames, URLs, token values, raw upstream errors or exception text.
     // Only authenticated requests receive upstream/approval diagnostic codes.
-    if (diagnostic) return reply(request,503,json({status:"unavailable",stage,cached:false}),"application/json; charset=utf-8");
+    if (diagnostic) return reply(request,503,json({status:"unavailable",stage,...(stage==="github_read"&&err instanceof GitHubReadFailure?{reason:err.reason}:{}),cached:false}),"application/json; charset=utf-8");
     // The public status endpoint may disclose only two coarse setup categories,
     // when login is not possible at all. Never disclose values or lengths.
     if (setupStatus && ["private_config","device_password"].includes(stage))

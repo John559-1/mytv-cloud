@@ -205,7 +205,7 @@ test("status failure exposes only fixed stage codes after successful authenticat
   for (const [cfg,fetch,stage] of scenarios) {
     const r=await handle(request("/status.json"),cfg,fetch);
     assert.equal(r.status,503);
-    assert.deepEqual(await r.json(),{status:"unavailable",stage,cached:false});
+    assert.deepEqual(await r.json(),{status:"unavailable",stage,...(stage==="github_read"?{reason:"forbidden"}:{}),cached:false});
     const normal=await handle(request("/live.m3u"),cfg,fetch);
     assert.equal(normal.status,503);
     assert.equal(await normal.text(),"Private catalog unavailable; retry later");
@@ -313,4 +313,19 @@ test("form accepts UTF-8 password and rejects oversized or cross-origin payloads
  assert.equal((await handle(submit("password=abc&password=def"),cfg,fetcher)).status,403);
  assert.equal((await handle(submit("password=x",{Origin:"https://evil.example.invalid"}),cfg,fetcher)).status,403);
  assert.equal(calls.length,0);
+});
+
+test("GitHub read diagnostics classify failures without exposing response bodies or credentials",async()=>{
+  for(const [status,reason] of [[401,"unauthorized"],[403,"forbidden"],[404,"not_found"],[429,"rate_limited"],[502,"upstream_unavailable"],[302,"unexpected_status"]]){
+    const fetcher=async()=>new Response(token+pass+csv,{status});
+    const r=await handle(request("/status.json"),env,fetcher);
+    assert.equal(r.status,503);
+    assert.deepEqual(await r.json(),{status:"unavailable",stage:"github_read",reason,cached:false});
+    const normal=await handle(request("/"),env,fetcher);
+    assert.equal(await normal.text(),"Private catalog unavailable; retry later");
+  }
+  for(const [fetcher,reason] of [[async()=>{throw new Error(token+pass);},"network"],[async()=>new Response("non-json:"+token),"invalid_response"]]){
+    const r=await handle(request("/status.json"),env,fetcher);
+    assert.deepEqual(await r.json(),{status:"unavailable",stage:"github_read",reason,cached:false});
+  }
 });
