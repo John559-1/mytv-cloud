@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-29T02:10:10+00:00",
+  "updated_at": "2026-12-29T07:43:18+00:00",
   "sources": {
     "retrostrange-tv": {
       "state": "ok",
@@ -16,7 +16,7 @@
           "probe": true
         }
       ],
-      "last_success": "2026-12-29T02:10:10+00:00",
+      "last_success": "2026-12-29T07:43:18+00:00",
       "definition": {
         "id": "retrostrange-tv",
         "kind": "direct",
@@ -46,7 +46,7 @@
           "probe": true
         }
       ],
-      "last_success": "2026-12-29T02:10:10+00:00",
+      "last_success": "2026-12-29T07:43:18+00:00",
       "definition": {
         "id": "sleutelstad-tv",
         "kind": "direct",
@@ -67,17 +67,17 @@
   "checks": {
     "https://live.retrostrange.com/hls/stream.m3u8": {
       "state": "reachable",
-      "latency_ms": 283,
+      "latency_ms": 228,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-29T02:10:10+00:00"
+      "checked_at": "2026-12-29T07:43:18+00:00"
     },
     "https://tv.sleutelstad.nl/hls/stream.m3u8": {
       "state": "reachable",
-      "latency_ms": 810,
+      "latency_ms": 609,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-29T02:10:10+00:00"
+      "checked_at": "2026-12-29T07:43:18+00:00"
     }
   },
   "channels": [
@@ -92,10 +92,10 @@
       "allow_http": false,
       "probe": true,
       "state": "reachable",
-      "latency_ms": 810,
+      "latency_ms": 609,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-29T02:10:10+00:00",
+      "checked_at": "2026-12-29T07:43:18+00:00",
       "included": true,
       "original_name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
       "channel_key": "1ff84cdaf033d8d46d310cfb",
@@ -115,10 +115,10 @@
       "allow_http": false,
       "probe": true,
       "state": "reachable",
-      "latency_ms": 283,
+      "latency_ms": 228,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2026-12-29T02:10:10+00:00",
+      "checked_at": "2026-12-29T07:43:18+00:00",
       "included": true,
       "original_name": "RetroStrange TV · 经典影视（英语）",
       "channel_key": "972de79354df06b70424fd2c",
@@ -134,7 +134,7 @@
       "name": "HLS 播放兼容性测试（非电视直播）",
       "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
       "state": "reachable",
-      "latency_ms": 84,
+      "latency_ms": 142,
       "dns_ipv4": true
     }
   ]
