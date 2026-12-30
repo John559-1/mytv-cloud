@@ -338,11 +338,43 @@ function healthz(request,env,url) {
   if (code==="ready_for_login" && (!deviceSecret(env.DEVICE_PASSWORD) || env.DEVICE_PASSWORD===env.GITHUB_TOKEN)) code="device_password";
   return reply(request,code==="ready_for_login"?200:503,json({service:"mytv-private",revision:"setup-check-v1",status:code,cached:false}),"application/json; charset=utf-8");
 }
+// Independent public synthetic-only readiness probe. No credentials or source
+// addresses are returned; no GitHub reads and no catalog/playlist fallback.
+async function kvDemoStatus(request,env,url) {
+  if (url.search) return reply(request,400,"Query not supported");
+  if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
+  let ready=false;
+  try {
+    const c=settings(env);
+    if (url.origin!==c.base_url) return reply(request,404,"Not found");
+    const raw=await env.DEMO_KV.get("catalog-demo-v1");
+    if (typeof raw!=="string" || encoder.encode(raw).length>4096) fail();
+    const data=JSON.parse(raw);
+    const fixture=[
+      {name:"Demo channel A",kind:"live",url:"https://example.invalid/demo-a.m3u8"},
+      {name:"Demo channel B",kind:"live",url:"https://example.invalid/demo-b.m3u8"},
+      {name:"Demo website",kind:"web",url:"https://example.invalid/demo-web"}
+    ];
+    if (!data || Object.keys(data).sort().join(",")!=="entries,schema,synthetic" ||
+        data.schema!==1 || data.synthetic!==true || !Array.isArray(data.entries) ||
+        data.entries.length!==fixture.length ||
+        !fixture.every((expected,i)=>{
+          const row=data.entries[i];
+          return row && Object.keys(row).sort().join(",")==="kind,name,url" &&
+            Object.keys(expected).every(k=>row[k]===expected[k]);
+        })) fail();
+    ready=true;
+  } catch { /* deliberately reveal no upstream errors or stored values */ }
+  return reply(request,ready?200:503,json(ready?
+    {status:"ready",stage:"kv_read",synthetic:true,entries:3,live:2,web:1}:
+    {status:"unavailable",stage:"kv_demo"}),"application/json; charset=utf-8");
+}
 export async function handle(request, env, fetcher=globalThis.fetch) {
   let diagnostic = false, setupStatus = false, stage = "private_config";
   try {
     const url = new URL(request.url);
     if (url.pathname === "/healthz") return healthz(request,env,url);
+    if (url.pathname === "/kv-demo-status.json") return await kvDemoStatus(request,env,url);
     setupStatus = url.pathname === "/status.json" && !url.search && ["GET","HEAD"].includes(request.method);
     const c = settings(env);
     if (url.origin !== c.base_url) return reply(request,404,"Not found");

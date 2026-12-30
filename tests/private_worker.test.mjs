@@ -329,3 +329,55 @@ test("GitHub read diagnostics classify failures without exposing response bodies
     assert.deepEqual(await r.json(),{status:"unavailable",stage:"github_read",reason,cached:false});
   }
 });
+
+const kvFixture={schema:1,synthetic:true,entries:[
+  {name:"Demo channel A",kind:"live",url:"https://example.invalid/demo-a.m3u8"},
+  {name:"Demo channel B",kind:"live",url:"https://example.invalid/demo-b.m3u8"},
+  {name:"Demo website",kind:"web",url:"https://example.invalid/demo-web"}
+]};
+const kvPath="/kv-demo-status.json";
+test("KV demo loads only the synthetic fixture, without GitHub credentials or source disclosure",async()=>{
+  const keys=[], {fetcher,calls}=mock();
+  const e={...env,GITHUB_TOKEN:"invalid",DEMO_KV:{get:async k=>{keys.push(k);return JSON.stringify(kvFixture);}}};
+  const r=await handle(request(kvPath,{headers:{}}),e,fetcher);
+  assert.equal(r.status,200);
+  assert.deepEqual(await r.json(),{status:"ready",stage:"kv_read",synthetic:true,entries:3,live:2,web:1});
+  assert.deepEqual(keys,["catalog-demo-v1"]);
+  assert.equal(calls.length,0);
+  assert.equal(r.headers.get("Cache-Control"),"private, no-store, max-age=0");
+  const head=await handle(request(kvPath,{method:"HEAD",headers:{}}),e,fetcher);
+  assert.equal(head.status,200);assert.equal(await head.text(),"");
+});
+test("KV demo fails closed on missing, malformed, unexpected or erroring data",async()=>{
+  const {fetcher,calls}=mock();
+  const external={...kvFixture,entries:kvFixture.entries.map((item,i)=>i===0?{...item,url:"https://other.invalid/private"}:item)};
+  const cases=[undefined,{get:async()=>null},{get:async()=>"{bad"},{get:async()=>JSON.stringify(external)},
+    {get:async()=>JSON.stringify({...kvFixture,private:"untrusted"})},
+    {get:async()=>JSON.stringify({...kvFixture,synthetic:false})},
+    {get:async()=>JSON.stringify({...kvFixture,entries:[]})},{get:async()=>"x".repeat(4097)},
+    {get:async()=>{throw Error("sensitive upstream details");}}];
+  for(const DEMO_KV of cases){
+    const r=await handle(request(kvPath,{headers:{}}),{...env,DEMO_KV},fetcher);
+    assert.equal(r.status,503);
+    assert.deepEqual(await r.json(),{status:"unavailable",stage:"kv_demo"});
+  }
+  assert.equal(calls.length,0);
+});
+test("KV demo rejects unexpected origin, query and methods before reading KV",async()=>{
+  let reads=0; const {fetcher,calls}=mock();
+  const e={...env,DEMO_KV:{get:async()=>{reads++;return JSON.stringify(kvFixture);}}};
+  for(const [r,want] of [[new Request("https://preview.example.invalid"+kvPath),404],
+      [request(kvPath+"?test=1"),400],[request(kvPath,{method:"POST"}),405]]) {
+    assert.equal((await handle(r,e,fetcher)).status,want);
+  }
+  assert.equal(reads,0);assert.equal(calls.length,0);
+});
+test("KV binding does not bypass authentication or replace private catalog data",async()=>{
+  let reads=0;const {fetcher,calls}=mock();
+  const e={...env,DEMO_KV:{get:async()=>{reads++;return JSON.stringify(kvFixture);}}};
+  for(const path of ["/","/status.json","/catalog.json","/live.m3u","/live.txt","/tvbox.json"]){
+    assert.equal((await handle(request(path,{headers:{}}),e,fetcher)).status,401);
+  }
+  assert.equal((await handle(request("/catalog.json"),e,fetcher)).status,200);
+  assert.equal(reads,0);assert.equal(calls.length,1);
+});
