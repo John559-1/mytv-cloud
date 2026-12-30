@@ -1,0 +1,8 @@
+name = "mytv-kv-test"
+main = "worker.mjs"
+compatibility_date = "2026-12-30"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "DEMO_KV"
+id = "eac3b7569d824b568fb47d614e48818a"
