@@ -105,12 +105,12 @@ async function sessionValid(req,password,base) {
 function cookie(value,maxAge) {
   return SESSION_COOKIE+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age="+maxAge;
 }
-function loginPage(req,invalid=false) {
+function loginPage(req,invalid=false,preview=false) {
   const body='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MyTV Cloud 私人登录</title>'+
   '<style>body{background:#091623;color:#edf6fb;font:16px/1.6 system-ui,sans-serif;margin:0;padding:24px;min-height:100vh;box-sizing:border-box;display:grid;place-items:center}main{box-sizing:border-box;width:100%;max-width:420px;background:#132539;border:1px solid #35526d;border-radius:20px;padding:28px}h1{margin:0 0 8px;font-size:29px}p{color:#b9cfdd;margin:0 0 24px}label{display:block;font-weight:600;margin-bottom:8px}input,button{font:inherit;width:100%;box-sizing:border-box;border-radius:10px;padding:14px}input{color:#eef6fa;background:#091623;border:1px solid #5c778e;margin-bottom:16px}button{border:0;background:#77edc0;color:#102820;font-weight:700}small{display:block;margin-top:18px;color:#b9cfdd}.error{color:#ffadb1;margin:0 0 12px}input:focus,button:focus{outline:3px solid #77edc0;outline-offset:2px}</style>'+
-  '<main><h1>MyTV Cloud</h1><p>私人源登录</p><form method="post" action="/login" autocomplete="on"><label for="password">访问密码</label>'+
+  '<main><h1>MyTV Cloud</h1><p>'+(preview?'虚构 KV 测试登录':'私人源登录')+'</p><form method="post" action="'+(preview?'/kv-preview/login':'/login')+'" autocomplete="on"><label for="password">访问密码</label>'+
   (invalid?'<p class="error" role="alert">密码不正确，请重试。</p>':'')+
-  '<input id="password" type="password" name="password" autocomplete="current-password" required maxlength="4096" placeholder="输入你的访问密码"><button type="submit">进入私人库</button></form><small>只需设备访问密码，不要输入 GitHub 令牌。</small></main></html>';
+  '<input id="password" type="password" name="password" autocomplete="current-password" required maxlength="4096" placeholder="输入你的访问密码"><button type="submit">'+(preview?'进入测试目录':'进入私人库')+'</button></form><small>只需设备访问密码，不要输入 GitHub 令牌。</small></main></html>';
   return reply(req,invalid?403:200,body,"text/html; charset=utf-8",{"Content-Security-Policy":formCSP,"Referrer-Policy":"same-origin"});
 }
 function sameOriginPost(req,base) {
@@ -140,14 +140,16 @@ async function readLoginPassword(req) {
   } catch {return null;}
 }
 async function loginRoute(req,env,base,path) {
-  if(path==="/login" && ["GET","HEAD"].includes(req.method))return loginPage(req);
-  if(req.method!=="POST")return reply(req,405,"Method not allowed",undefined,{Allow:path==="/login"?"GET, HEAD, POST":"POST"});
+  const preview=path==="/kv-preview/login";
+  const isLogin=path==="/login" || preview;
+  if(isLogin && ["GET","HEAD"].includes(req.method))return loginPage(req,false,preview);
+  if(req.method!=="POST")return reply(req,405,"Method not allowed",undefined,{Allow:isLogin?"GET, HEAD, POST":"POST"});
   if(!sameOriginPost(req,base))return reply(req,403,"Forbidden");
   if(path==="/logout")return reply(req,303,"",undefined,{Location:"/login","Set-Cookie":cookie("",0)});
   const input=await readLoginPassword(req);
-  if(!await passwordMatches(input,env.DEVICE_PASSWORD))return loginPage(req,true);
+  if(!await passwordMatches(input,env.DEVICE_PASSWORD))return loginPage(req,true,preview);
   const session=await issueSession(env.DEVICE_PASSWORD,base);
-  return reply(req,303,"",undefined,{Location:"/status.json","Set-Cookie":cookie(session,SESSION_SECONDS)});
+  return reply(req,303,"",undefined,{Location:preview?"/kv-preview/":"/status.json","Set-Cookie":cookie(session,SESSION_SECONDS)});
 }
 
 function validURL(s) {
@@ -299,17 +301,17 @@ function approved(rows, approvals) {
 }
 const json = v => JSON.stringify(v, null, 2) + "\n";
 const esc = s => s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function page(rows, groups) {
+function page(rows, groups, prefix="", backend="github") {
   const displayed = rows.slice(0,100), count = groups.reduce((n,g)=>n+g.channels.reduce((m,c)=>m+c.urls.length,0),0);
   return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>MyTV 私人目录</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#091623;color:#edf6fb;max-width:900px;margin:auto;padding:20px}a{color:#77edc0;margin-right:16px}a:focus{outline:3px solid #77edc0}article{border-top:1px solid #486073;overflow-wrap:anywhere;padding:12px 0}nav{display:flex;flex-wrap:wrap;gap:12px}</style>' +
-    '<h1>MyTV 私人目录</h1><form method="post" action="/logout"><button type="submit">退出网页登录</button></form><p>当前读取成功。原始状态并非授权或播放证明；没有访问任何媒体。目录 ' + rows.length +
-    ' 条，明确批准直连线路 ' + count + ' 条。</p><nav><a href="/status.json">同步状态</a><a href="/catalog.json">完整目录 JSON</a><a href="/live.m3u">M3U</a><a href="/live.txt">TXT</a><a href="/tvbox.json">新版 TVBox</a><a href="/tvbox-legacy.json">旧版 TVBox</a></nav>' +
-    '<h2>本机下载（仅支持本地导入的播放器）</h2><nav><a href="/download/live.m3u">下载 M3U</a><a href="/download/live.txt">下载 TXT</a><a href="/download/tvbox-legacy.json">下载旧版 TVBox</a></nav><p>下载的文件含私人地址，请勿分享或上传第三方。每次访问重新读取；设备必须支持鉴权。目录最多显示 100 条，可使用浏览器页面查找。</p>' +
+    '<h1>'+(backend==='kv-demo'?'MyTV KV 虚构测试目录':'MyTV 私人目录')+'</h1>'+(backend==='kv-demo'?'<p>仅虚构数据，不可播放。与真实私人库隔离。</p>':backend==='kv'&&!rows.length?'<p>尚未导入已授权资源。</p>':'')+'<form method="post" action="/logout"><button type="submit">退出网页登录</button></form><p>当前读取成功。原始状态并非授权或播放证明；没有访问任何媒体。目录 ' + rows.length +
+    ' 条，明确批准直连线路 ' + count + ' 条。</p><nav><a href="'+prefix+'/status.json">同步状态</a><a href="'+prefix+'/catalog.json">完整目录 JSON</a><a href="'+prefix+'/live.m3u">M3U</a><a href="'+prefix+'/live.txt">TXT</a><a href="'+prefix+'/tvbox.json">新版 TVBox</a><a href="'+prefix+'/tvbox-legacy.json">旧版 TVBox</a></nav>' +
+    '<h2>本机下载（仅支持本地导入的播放器）</h2><nav><a href="'+prefix+'/download/live.m3u">下载 M3U</a><a href="'+prefix+'/download/live.txt">下载 TXT</a><a href="'+prefix+'/download/tvbox-legacy.json">下载旧版 TVBox</a></nav><p>下载的文件含私人地址，请勿分享或上传第三方。每次访问重新读取；设备必须支持鉴权。目录最多显示 100 条，可使用浏览器页面查找。</p>' +
     displayed.map(r=>'<article><h3>'+esc(r.name)+'</h3><p>'+esc(r.type)+' · 原始状态：'+esc(r.status)+'</p><p>'+esc(r.note)+'</p><code>'+esc(r.url)+'</code></article>').join("")+'</html>';
 }
-function output(path, rows, groups, base) {
-  if (path === "/") return ["text/html; charset=utf-8",page(rows,groups)];
+function output(path, rows, groups, base, prefix="", backend="github") {
+  if (path === "/") return ["text/html; charset=utf-8",page(rows,groups,prefix,backend)];
   if (path === "/catalog.json") return ["application/json; charset=utf-8",json({rows,channels:groups,live_probe:"not_performed"})];
   const m3u=["#EXTM3U"], txt=[];
   for (const g of groups) {
@@ -338,8 +340,65 @@ function healthz(request,env,url) {
   if (code==="ready_for_login" && (!deviceSecret(env.DEVICE_PASSWORD) || env.DEVICE_PASSWORD===env.GITHUB_TOKEN)) code="device_password";
   return reply(request,code==="ready_for_login"?200:503,json({service:"mytv-private",revision:"setup-check-v1",status:code,cached:false}),"application/json; charset=utf-8");
 }
-// Independent public synthetic-only readiness probe. No credentials or source
-// addresses are returned; no GitHub reads and no catalog/playlist fallback.
+// The demo and production KV namespaces/keys are independent. No real data
+// is read by the public health probe. Both use the same rendering pipeline.
+const DEMO_ENTRIES=[
+  {name:"Demo channel A",kind:"live",url:"https://example.invalid/demo-a.m3u8"},
+  {name:"Demo channel B",kind:"live",url:"https://example.invalid/demo-b.m3u8"},
+  {name:"Demo website",kind:"web",url:"https://example.invalid/demo-web"}
+];
+async function readKVCatalog(binding,key,synthetic) {
+  const raw=await binding.get(key);
+  const bytes=typeof raw==="string"?encoder.encode(raw).length:0;
+  if (!bytes || bytes>(synthetic?4096:MAX_BYTES)) fail();
+  const data=JSON.parse(raw);
+  if (!data || Object.keys(data).sort().join(",")!=="entries,schema,synthetic" ||
+      data.schema!==1 || data.synthetic!==synthetic || !Array.isArray(data.entries) ||
+      data.entries.length>MAX_ROWS) fail();
+  let entries=data.entries;
+  if (synthetic) {
+    if (entries.length!==DEMO_ENTRIES.length || !DEMO_ENTRIES.every((expected,i)=>{
+      const row=entries[i];
+      return row && Object.keys(row).sort().join(",")==="kind,name,url" &&
+        Object.keys(expected).every(k=>row[k]===expected[k]);
+    })) fail();
+    entries=entries.map(e=>({...e,authorization_note:"仅虚构测试，不可播放",
+      ...(e.kind==="live"?{group:"虚构测试",priority:10}:{})}));
+  }
+  const rows=[], approvals=[], seen=new Set();
+  for (const e of entries) {
+    const isLive=e?.kind==="live";
+    if (!e || (!isLive&&e.kind!=="web") || Object.keys(e).sort().join(",")!==
+        (isLive?"authorization_note,group,kind,name,priority,url":"authorization_note,kind,name,url") ||
+        !validURL(e.url) || typeof e.authorization_note!=="string" ||
+        !e.authorization_note.trim() || e.authorization_note.length>MAX_FIELD) fail();
+    if (!synthetic && /(^|\.)invalid$/i.test(new URL(e.url).hostname)) fail();
+    const name=label(e.name);
+    const approval=isLive?{kind:"direct-live",name,group:label(e.group),url:e.url,
+      priority:e.priority,authorization_note:e.authorization_note}:null;
+    if (approval && (!Number.isInteger(approval.priority)||approval.priority<0||approval.priority>10000)) fail();
+    if (seen.has(e.url)) continue;
+    seen.add(e.url);
+    rows.push({type:e.kind,name,url:e.url,status:synthetic?"test":"authorized",note:e.authorization_note});
+    if (approval) approvals.push(approval);
+  }
+  return {rows,groups:approved(rows,approvals),bytes,records:entries.length};
+}
+function kvResponse(request,path,catalog,base,backend,prefix="") {
+  const {rows,groups,bytes,records}=catalog;
+  if(path==="/status.json") {
+    const channels=groups.reduce((n,g)=>n+g.channels.length,0);
+    const lines=groups.reduce((n,g)=>n+g.channels.reduce((m,c)=>m+c.urls.length,0),0);
+    return reply(request,200,json({status:"ready",backend,synthetic:backend==="kv-demo",
+      bytes_read:bytes,unique_entries:rows.length,duplicates:records-rows.length,
+      approved_channels:channels,approved_lines:lines,live_probe:"not_performed",cached:false}),
+      "application/json; charset=utf-8");
+  }
+  const file=DOWNLOADS[path];
+  const [type,body]=output(file||path,rows,groups,base+prefix,prefix,backend);
+  return reply(request,200,body,type,file?{"Content-Disposition":'attachment; filename="'+
+    (backend==="kv-demo"?"demo-":"")+file.slice(1)+'"'}:path==="/"?{"Content-Security-Policy":formCSP}:{});
+}
 async function kvDemoStatus(request,env,url) {
   if (url.search) return reply(request,400,"Query not supported");
   if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
@@ -347,26 +406,24 @@ async function kvDemoStatus(request,env,url) {
   try {
     const c=settings(env);
     if (url.origin!==c.base_url) return reply(request,404,"Not found");
-    const raw=await env.DEMO_KV.get("catalog-demo-v1");
-    if (typeof raw!=="string" || encoder.encode(raw).length>4096) fail();
-    const data=JSON.parse(raw);
-    const fixture=[
-      {name:"Demo channel A",kind:"live",url:"https://example.invalid/demo-a.m3u8"},
-      {name:"Demo channel B",kind:"live",url:"https://example.invalid/demo-b.m3u8"},
-      {name:"Demo website",kind:"web",url:"https://example.invalid/demo-web"}
-    ];
-    if (!data || Object.keys(data).sort().join(",")!=="entries,schema,synthetic" ||
-        data.schema!==1 || data.synthetic!==true || !Array.isArray(data.entries) ||
-        data.entries.length!==fixture.length ||
-        !fixture.every((expected,i)=>{
-          const row=data.entries[i];
-          return row && Object.keys(row).sort().join(",")==="kind,name,url" &&
-            Object.keys(expected).every(k=>row[k]===expected[k]);
-        })) fail();
+    const {rows,groups}=await readKVCatalog(env.DEMO_KV,"catalog-demo-v1",true);
+    // Exercise the actual directory and subscription formatters, not just
+    // the KV binding. Return only the previously documented safe counts.
+    const m3u=output("/live.m3u",rows,groups,c.base_url)[1];
+    const txt=output("/live.txt",rows,groups,c.base_url)[1];
+    const dir=JSON.parse(output("/catalog.json",rows,groups,c.base_url)[1]);
+    const preview=output("/",rows,groups,c.base_url+"/kv-preview","/kv-preview","kv-demo")[1];
+    const box=JSON.parse(output("/tvbox.json",rows,groups,c.base_url+"/kv-preview")[1]);
+    if (!preview.includes("仅虚构数据，不可播放")||!preview.includes('href="/kv-preview/live.m3u"')||
+        !box.lives.some(e=>e.url===c.base_url+"/kv-preview/live.m3u")||
+        dir.rows.length!==3 || groups.length!==1 || groups[0].channels.length!==2 ||
+        !m3u.startsWith("#EXTM3U\n") || !txt.startsWith("虚构测试,#genre#\n") ||
+        !DEMO_ENTRIES.slice(0,2).every(e=>m3u.includes(e.url)&&txt.includes(e.url)) ||
+        m3u.includes(DEMO_ENTRIES[2].url)||txt.includes(DEMO_ENTRIES[2].url)) fail();
     ready=true;
   } catch { /* deliberately reveal no upstream errors or stored values */ }
   return reply(request,ready?200:503,json(ready?
-    {status:"ready",stage:"kv_read",synthetic:true,entries:3,live:2,web:1}:
+    {status:"ready",stage:"kv_read",synthetic:true,entries:3,live:2,web:1,formats_verified:["html","json","m3u","txt","tvbox"]}:
     {status:"unavailable",stage:"kv_demo"}),"application/json; charset=utf-8");
 }
 export async function handle(request, env, fetcher=globalThis.fetch) {
@@ -382,14 +439,28 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     if (url.search) return reply(request,400,"Query not supported");
     stage = "device_password";
     if (!deviceSecret(env.DEVICE_PASSWORD) || env.DEVICE_PASSWORD === env.GITHUB_TOKEN) fail();
-    if (url.pathname === "/login" || url.pathname === "/logout") return await loginRoute(request,env,c.base_url,url.pathname);
+    if (url.pathname === "/login" || url.pathname === "/logout" || url.pathname === "/kv-preview/login") return await loginRoute(request,env,c.base_url,url.pathname);
     if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
-    if (!ROUTES.has(url.pathname)) return reply(request,404,"Not found");
+    const prefix=url.pathname.startsWith("/kv-preview/")?"/kv-preview":"";
+    const path=prefix?url.pathname.slice(prefix.length):url.pathname;
+    if (!ROUTES.has(path)) return reply(request,404,"Not found");
     if (!await authenticate(request,env.DEVICE_PASSWORD) && !await sessionValid(request,env.DEVICE_PASSWORD,c.base_url)) {
-      if(url.pathname==="/" && (request.headers.get("Accept")||"").includes("text/html"))return reply(request,303,"",undefined,{Location:"/login"});
+      if(path==="/" && (request.headers.get("Accept")||"").includes("text/html"))return reply(request,303,"",undefined,{Location:prefix+"/login"});
       return reply(request,401,"Authentication required",undefined,{"WWW-Authenticate":'Basic realm="MyTV Private", charset="UTF-8"'});
     }
-    diagnostic = url.pathname === "/status.json";
+    diagnostic = path === "/status.json";
+    // Explicit opt-in only: until the separate private namespace is populated,
+    // retain the old routes; preview can never select production data.
+    const backend=prefix?"kv-demo":(env.CATALOG_BACKEND||"github");
+    if (backend==="kv-demo" && prefix) {
+      stage="kv_demo";
+      return kvResponse(request,path,await readKVCatalog(env.DEMO_KV,"catalog-demo-v1",true),c.base_url,backend,prefix);
+    }
+    if (backend==="kv") {
+      stage="kv_read";
+      return kvResponse(request,path,await readKVCatalog(env.PRIVATE_CATALOG_KV,"catalog-v1",false),c.base_url,backend);
+    }
+    if (backend!=="github") {stage="catalog_backend";fail();}
     stage = "github_token";
     const token = typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
     if (!githubSecret(token) || token === env.DEVICE_PASSWORD) fail();

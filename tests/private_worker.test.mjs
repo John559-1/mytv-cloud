@@ -341,7 +341,7 @@ test("KV demo loads only the synthetic fixture, without GitHub credentials or so
   const e={...env,GITHUB_TOKEN:"invalid",DEMO_KV:{get:async k=>{keys.push(k);return JSON.stringify(kvFixture);}}};
   const r=await handle(request(kvPath,{headers:{}}),e,fetcher);
   assert.equal(r.status,200);
-  assert.deepEqual(await r.json(),{status:"ready",stage:"kv_read",synthetic:true,entries:3,live:2,web:1});
+  assert.deepEqual(await r.json(),{status:"ready",stage:"kv_read",synthetic:true,entries:3,live:2,web:1,formats_verified:["html","json","m3u","txt","tvbox"]});
   assert.deepEqual(keys,["catalog-demo-v1"]);
   assert.equal(calls.length,0);
   assert.equal(r.headers.get("Cache-Control"),"private, no-store, max-age=0");
@@ -380,4 +380,97 @@ test("KV binding does not bypass authentication or replace private catalog data"
   }
   assert.equal((await handle(request("/catalog.json"),e,fetcher)).status,200);
   assert.equal(reads,0);assert.equal(calls.length,1);
+});
+
+test("authenticated KV preview renders the same routes with isolated navigation and downloads",async()=>{
+  let reads=0;const {calls,fetcher}=mock();
+  const e={...env,GITHUB_TOKEN:"invalid",APPROVED_LIVE_JSON:undefined,DEMO_KV:{get:async k=>{
+    reads++;assert.equal(k,"catalog-demo-v1");return JSON.stringify(kvFixture);
+  }},PRIVATE_CATALOG_KV:{get:async()=>{throw Error("must not access private KV");}},CATALOG_BACKEND:"kv"};
+  const prefix="/kv-preview";
+  for(const p of ["/","/catalog.json","/status.json","/live.m3u","/live.txt","/tvbox.json","/download/live.m3u"]){
+    assert.equal((await handle(request(prefix+p,{headers:{}}),e,fetcher)).status,401);
+  }
+  assert.equal(reads,0);
+  const page=await handle(request(prefix+"/"),e,fetcher);
+  assert.equal(page.status,200);const html=await page.text();
+  assert.match(html,/仅虚构数据，不可播放/);assert.match(html,/href="\/kv-preview\/live.m3u"/);
+  const directory=await (await handle(request(prefix+"/catalog.json"),e,fetcher)).json();
+  assert.equal(directory.rows.length,3);assert.equal(directory.channels[0].channels.length,2);
+  const stat=await (await handle(request(prefix+"/status.json"),e,fetcher)).json();
+  assert.equal(stat.backend,"kv-demo");assert.equal(stat.synthetic,true);assert.equal(stat.approved_lines,2);
+  const m3u=await (await handle(request(prefix+"/live.m3u"),e,fetcher)).text();
+  const txt=await (await handle(request(prefix+"/live.txt"),e,fetcher)).text();
+  assert.match(m3u,/^#EXTM3U\n/);assert.match(txt,/虚构测试,#genre#/);
+  for(const row of kvFixture.entries.slice(0,2)){assert.ok(m3u.includes(row.url));assert.ok(txt.includes(row.url));}
+  assert.ok(!m3u.includes(kvFixture.entries[2].url));assert.ok(!txt.includes(kvFixture.entries[2].url));
+  const box=await (await handle(request(prefix+"/tvbox.json"),e,fetcher)).json();
+  assert.deepEqual(box.lives.map(v=>v.url),[base+prefix+"/live.txt",base+prefix+"/live.m3u"]);
+  const download=await handle(request(prefix+"/download/live.m3u"),e,fetcher);
+  assert.equal(download.headers.get("Content-Disposition"),'attachment; filename="demo-live.m3u"');
+  assert.equal(await download.text(),m3u);assert.equal(calls.length,0);
+});
+test("KV preview browser login uses existing secure password and session, then returns to preview",async()=>{
+  const {calls,fetcher}=mock();
+  const e={...env,GITHUB_TOKEN:"invalid",DEMO_KV:{get:async()=>JSON.stringify(kvFixture)}};
+  const unauth=await handle(request("/kv-preview/",{headers:{Accept:"text/html"}}),e,fetcher);
+  assert.equal(unauth.status,303);assert.equal(unauth.headers.get("Location"),"/kv-preview/login");
+  const form=await handle(request("/kv-preview/login",{headers:{}}),e,fetcher);
+  assert.equal(form.status,200);assert.match(await form.text(),/action="\/kv-preview\/login"/);
+  const makePost=(password,origin=base)=>request("/kv-preview/login",{method:"POST",
+    headers:{Origin:origin,"Content-Type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({password})});
+  assert.equal((await handle(makePost("bad"),e,fetcher)).status,403);
+  assert.equal((await handle(makePost(pass,"https://other.invalid"),e,fetcher)).status,403);
+  const login=await handle(makePost(pass),e,fetcher);
+  assert.equal(login.status,303);assert.equal(login.headers.get("Location"),"/kv-preview/");
+  const cookie=login.headers.get("Set-Cookie");assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/);
+  const page=await handle(request("/kv-preview/",{headers:{Cookie:cookie.split(";")[0]}}),e,fetcher);
+  assert.equal(page.status,200);assert.match(await page.text(),/MyTV KV 虚构测试目录/);
+  assert.equal(calls.length,0);
+});
+const kvRealFixture={schema:1,synthetic:false,entries:[
+  {kind:"live",name:"Synthetic test",group:"Test",url:"https://example.org/test-fixture.m3u8",priority:5,
+    authorization_note:"synthetic unit test only; no media access"},
+  {kind:"web",name:"Test site",url:"https://example.org/test-fixture",authorization_note:"synthetic unit test only"}
+]};
+test("opt-in private KV backend keeps original routes and needs no GitHub token",async()=>{
+  let keys=[];const {calls,fetcher}=mock();
+  const e={...env,GITHUB_TOKEN:undefined,APPROVED_LIVE_JSON:undefined,CATALOG_BACKEND:"kv",
+    PRIVATE_CATALOG_KV:{get:async k=>{keys.push(k);return JSON.stringify(kvRealFixture);}}};
+  for(const p of ["/","/status.json","/catalog.json","/live.m3u","/live.txt","/tvbox.json"])
+    assert.equal((await handle(request(p,{headers:{}}),e,fetcher)).status,401);
+  assert.deepEqual(keys,[]);
+  const stat=await (await handle(request("/status.json"),e,fetcher)).json();
+  assert.equal(stat.backend,"kv");assert.equal(stat.synthetic,false);assert.equal(stat.unique_entries,2);assert.equal(stat.approved_lines,1);
+  const page=await (await handle(request("/"),e,fetcher)).text();assert.match(page,/href="\/live.m3u"/);
+  const m3u=await (await handle(request("/live.m3u"),e,fetcher)).text();
+  assert.equal(m3u,"#EXTM3U\n#EXTINF:-1 group-title=\"Test\",Synthetic test\nhttps://example.org/test-fixture.m3u8\n");
+  const txt=await (await handle(request("/live.txt"),e,fetcher)).text();
+  assert.equal(txt,"Test,#genre#\nSynthetic test,https://example.org/test-fixture.m3u8\n");
+  assert.ok(keys.every(k=>k==="catalog-v1"));assert.equal(calls.length,0);
+});
+test("private KV rejects malformed, unapproved, or synthetic values; no fallback or leakage",async()=>{
+  const {calls,fetcher}=mock(),entry=kvRealFixture.entries[0];
+  const samples=[null,"bad",JSON.stringify(kvFixture),
+    JSON.stringify({...kvRealFixture,entries:[{...entry,authorization_note:""}]}),
+    JSON.stringify({...kvRealFixture,entries:[{...entry,url:"https://example.invalid/fake"}]}),
+    JSON.stringify({...kvRealFixture,entries:[{...entry,priority:-1}]}),
+    JSON.stringify({...kvRealFixture,entries:[{...entry,extra:"should fail"}]}),
+    JSON.stringify({...kvRealFixture,entries:[{...entry,url:"javascript:alert(1)"}]})];
+  for(const value of samples){
+    const e={...env,CATALOG_BACKEND:"kv",PRIVATE_CATALOG_KV:{get:async()=>value}};
+    const r=await handle(request("/status.json"),e,fetcher);
+    assert.equal(r.status,503);assert.deepEqual(await r.json(),{status:"unavailable",stage:"kv_read",cached:false});
+  }
+  assert.equal(calls.length,0);
+});
+test("valid empty private KV is explicitly empty; default backend does not read private KV",async()=>{
+  const {calls,fetcher}=mock();
+  let reads=0;const binding={get:async()=>{reads++;return JSON.stringify({schema:1,synthetic:false,entries:[]});}};
+  const e={...env,PRIVATE_CATALOG_KV:binding,CATALOG_BACKEND:"kv"};
+  const html=await (await handle(request("/"),e,fetcher)).text();assert.match(html,/尚未导入已授权资源/);
+  assert.equal(await (await handle(request("/live.m3u"),e,fetcher)).text(),"#EXTM3U\n");
+  const before=reads;const r=await handle(request("/catalog.json"),{...env,PRIVATE_CATALOG_KV:binding},fetcher);
+  assert.equal(r.status,200);assert.equal(reads,before);assert.equal(calls.length,1);
 });
