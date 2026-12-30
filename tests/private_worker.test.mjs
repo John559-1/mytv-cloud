@@ -474,3 +474,36 @@ test("valid empty private KV is explicitly empty; default backend does not read 
   const before=reads;const r=await handle(request("/catalog.json"),{...env,PRIVATE_CATALOG_KV:binding},fetcher);
   assert.equal(r.status,200);assert.equal(reads,before);assert.equal(calls.length,1);
 });
+
+test("private KV status checks the formal store before cutover, without revealing source addresses",async()=>{
+  const {calls,fetcher}=mock();const keys=[];
+  const e={...env,GITHUB_TOKEN:"invalid",PRIVATE_CATALOG_KV:{get:async k=>{keys.push(k);return JSON.stringify(kvRealFixture);}},
+    DEMO_KV:{get:async()=>{throw Error("wrong namespace");}}};
+  const unauth=await handle(request("/kv-private-status.json",{headers:{}}),e,fetcher);
+  assert.equal(unauth.status,401);assert.equal(keys.length,0);
+  const aliases=[["/kv-preview/kv-private-status.json",404],["/kv-private-status.json?q=1",400]];
+  for(const [path,status] of aliases)assert.equal((await handle(request(path),e,fetcher)).status,status);
+  assert.equal((await handle(request("/kv-private-status.json",{method:"POST"}),e,fetcher)).status,405);
+  assert.equal(keys.length,0);
+  const response=await handle(request("/kv-private-status.json"),e,fetcher);
+  assert.equal(response.status,200);const body=await response.text();
+  const j=JSON.parse(body);assert.equal(j.backend,"kv");assert.equal(j.active,false);
+  assert.equal(j.unique_entries,2);assert.equal(j.approved_lines,1);assert.equal(j.synthetic,false);
+  for(const row of kvRealFixture.entries)assert.ok(!body.includes(row.url)&&!body.includes(row.authorization_note));
+  assert.equal(response.headers.get("Cache-Control"),"private, no-store, max-age=0");
+  assert.deepEqual(keys,["catalog-v1"]);assert.equal(calls.length,0);
+  const active=await (await handle(request("/kv-private-status.json"),{...e,CATALOG_BACKEND:"kv"},fetcher)).json();
+  assert.equal(active.active,true);
+});
+test("formal KV status recognizes an empty initialized store and rejects invalid data without fallbacks",async()=>{
+  const {calls,fetcher}=mock();let demoReads=0;
+  const e={...env,GITHUB_TOKEN:"invalid",DEMO_KV:{get:async()=>{demoReads++;return JSON.stringify(kvFixture);}}};
+  const empty=await handle(request("/kv-private-status.json"),{...e,PRIVATE_CATALOG_KV:{get:async()=>JSON.stringify({schema:1,synthetic:false,entries:[]})}},fetcher);
+  assert.equal(empty.status,200);const stat=await empty.json();assert.equal(stat.unique_entries,0);assert.equal(stat.approved_lines,0);assert.equal(stat.active,false);
+  for(const value of [null,"bad",JSON.stringify(kvFixture)]){
+    const r=await handle(request("/kv-private-status.json"),{...e,PRIVATE_CATALOG_KV:{get:async()=>value}},fetcher);
+    assert.equal(r.status,503);assert.deepEqual(await r.json(),{status:"unavailable",stage:"kv_read",cached:false});
+  }
+  const unavailable=await handle(request("/kv-private-status.json"),e,fetcher);
+  assert.equal(unavailable.status,503);assert.equal(calls.length,0);assert.equal(demoReads,0);
+});

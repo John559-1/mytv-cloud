@@ -14,8 +14,10 @@ separate production KV namespace is populated and explicitly selected.
 
 ## Production storage contract (not activated by default)
 
-Create a separate Workers KV namespace within the same account and bind it to
-the production Worker as `PRIVATE_CATALOG_KV`. Do not reuse the demo namespace.
+Create a separate Workers KV namespace (`mytv-cloud-private-catalog`) within the same account
+and bind it to the production Worker as `PRIVATE_CATALOG_KV`. Do not reuse the demo namespace.
+The authenticated `/kv-private-status.json` validates the dedicated store and reports only aggregate counts,
+plus whether KV is active as the default backend. This allows verification before cutover.
 Store a single UTF-8 JSON value under the fixed key `catalog-v1`. The complete
 value is bounded to 128 KiB and 600 entries. Empty entries are valid; only
 include resources for which use is explicitly authorized.

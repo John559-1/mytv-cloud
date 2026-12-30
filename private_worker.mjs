@@ -384,14 +384,15 @@ async function readKVCatalog(binding,key,synthetic) {
   }
   return {rows,groups:approved(rows,approvals),bytes,records:entries.length};
 }
-function kvResponse(request,path,catalog,base,backend,prefix="") {
+function kvResponse(request,path,catalog,base,backend,prefix="",active) {
   const {rows,groups,bytes,records}=catalog;
   if(path==="/status.json") {
     const channels=groups.reduce((n,g)=>n+g.channels.length,0);
     const lines=groups.reduce((n,g)=>n+g.channels.reduce((m,c)=>m+c.urls.length,0),0);
     return reply(request,200,json({status:"ready",backend,synthetic:backend==="kv-demo",
       bytes_read:bytes,unique_entries:rows.length,duplicates:records-rows.length,
-      approved_channels:channels,approved_lines:lines,live_probe:"not_performed",cached:false}),
+      approved_channels:channels,approved_lines:lines,live_probe:"not_performed",cached:false,
+      ...(typeof active==="boolean"?{active}:{})}),
       "application/json; charset=utf-8");
   }
   const file=DOWNLOADS[path];
@@ -443,12 +444,20 @@ export async function handle(request, env, fetcher=globalThis.fetch) {
     if (!["GET","HEAD"].includes(request.method)) return reply(request,405,"Method not allowed",undefined,{Allow:"GET, HEAD"});
     const prefix=url.pathname.startsWith("/kv-preview/")?"/kv-preview":"";
     const path=prefix?url.pathname.slice(prefix.length):url.pathname;
-    if (!ROUTES.has(path)) return reply(request,404,"Not found");
+    const privateKVStatus=url.pathname==="/kv-private-status.json";
+    if (!ROUTES.has(path) && !privateKVStatus) return reply(request,404,"Not found");
     if (!await authenticate(request,env.DEVICE_PASSWORD) && !await sessionValid(request,env.DEVICE_PASSWORD,c.base_url)) {
       if(path==="/" && (request.headers.get("Accept")||"").includes("text/html"))return reply(request,303,"",undefined,{Location:prefix+"/login"});
       return reply(request,401,"Authentication required",undefined,{"WWW-Authenticate":'Basic realm="MyTV Private", charset="UTF-8"'});
     }
-    diagnostic = path === "/status.json";
+    diagnostic = path === "/status.json" || privateKVStatus;
+    // Read the dedicated private namespace only after device authentication.
+    // This status-only check does not activate or replace the original routes.
+    if (privateKVStatus) {
+      stage="kv_read";
+      const catalog=await readKVCatalog(env.PRIVATE_CATALOG_KV,"catalog-v1",false);
+      return kvResponse(request,"/status.json",catalog,c.base_url,"kv","",env.CATALOG_BACKEND==="kv");
+    }
     // Explicit opt-in only: until the separate private namespace is populated,
     // retain the old routes; preview can never select production data.
     const backend=prefix?"kv-demo":(env.CATALOG_BACKEND||"github");
