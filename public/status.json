@@ -6,7 +6,7 @@
     "channels_with_response": 2
   },
   "tvbox_configs": true,
-  "updated_at": "2027-01-01T01:35:19+00:00",
+  "updated_at": "2027-01-01T07:39:54+00:00",
   "demo": false,
   "schedule_hours": 6,
   "test_streams": [
@@ -14,7 +14,7 @@
       "id": "hlsjs-demo",
       "name": "HLS 播放兼容性测试（非电视直播）",
       "state": "reachable",
-      "latency_ms": 112,
+      "latency_ms": 66,
       "dns_ipv4": true
     }
   ],
@@ -27,10 +27,10 @@
       "logo": "",
       "source": "sleutelstad-tv",
       "state": "reachable",
-      "latency_ms": 383,
+      "latency_ms": 479,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2027-01-01T01:35:19+00:00",
+      "checked_at": "2027-01-01T07:39:54+00:00",
       "included": true,
       "original_name": "Sleutelstad TV · 荷兰地方新闻与纪录（荷兰语）",
       "channel_key": "1ff84cdaf033d8d46d310cfb",
@@ -47,10 +47,10 @@
       "logo": "",
       "source": "retrostrange-tv",
       "state": "reachable",
-      "latency_ms": 262,
+      "latency_ms": 82,
       "dns_ipv4": true,
       "failure_streak": 0,
-      "checked_at": "2027-01-01T01:35:19+00:00",
+      "checked_at": "2027-01-01T07:39:54+00:00",
       "included": true,
       "original_name": "RetroStrange TV · 经典影视（英语）",
       "channel_key": "972de79354df06b70424fd2c",
@@ -65,14 +65,14 @@
       "id": "retrostrange-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2027-01-01T01:35:19+00:00",
+      "last_success": "2027-01-01T07:39:54+00:00",
       "rights_url": "https://live.retrostrange.com/"
     },
     {
       "id": "sleutelstad-tv",
       "state": "ok",
       "count": 1,
-      "last_success": "2027-01-01T01:35:19+00:00",
+      "last_success": "2027-01-01T07:39:54+00:00",
       "rights_url": "https://sleutelstad.nl/2026/12/24/kijk-sleutelstad-tv-tijdens-de-kerstdagen/"
     }
   ],
